@@ -1,0 +1,432 @@
+// Visor 3D de LÖVA (three.js). Prendas hechas con dos telas infladas (frente y espalda), vasos/tazas/gorra con geometría propia.
+import * as THREE from './vendor/three.module.min.js';
+import { OrbitControls } from './vendor/OrbitControls.js';
+
+const TAU = Math.PI * 2;
+const shade = (hex, f) => { // f>0 aclara, f<0 oscurece
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const t = f < 0 ? 0 : 255, p = Math.abs(f);
+  r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+  return `rgb(${r},${g},${b})`;
+};
+
+// ---------- Siluetas de prendas (coordenadas 0..1) ----------
+const TEE = (pts, neck) => (side, W, H) => {
+  const p = new Path2D();
+  p.moveTo(pts[0][0] * W, pts[0][1] * H);
+  for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0] * W, pts[i][1] * H);
+  const depth = (side === 'front' ? neck : neck * 0.32) * H;
+  p.quadraticCurveTo(0.5 * W, pts[0][1] * H + depth * 2, pts[0][0] * W, pts[0][1] * H);
+  p.closePath();
+  return p;
+};
+const GARMENTS = {
+  basico:   { w: 3.0, h: 2.6, kind: 'tee',  neck: 0.17, path: TEE([[.38,.05],[.25,.08],[.03,.30],[.14,.44],[.27,.36],[.27,.97],[.73,.97],[.73,.36],[.86,.44],[.97,.30],[.75,.08],[.62,.05]], 0.17) },
+  oversize: { w: 3.5, h: 2.95, kind: 'tee', neck: 0.16, bulge: 0.34, path: TEE([[.39,.05],[.24,.09],[.00,.33],[.10,.50],[.22,.40],[.22,.98],[.78,.98],[.78,.40],[.90,.50],[1.0,.33],[.76,.09],[.61,.05]], 0.16) },
+  crop:     { w: 3.0, h: 2.0, kind: 'tee',  neck: 0.22, path: TEE([[.38,.06],[.25,.10],[.03,.37],[.14,.55],[.27,.45],[.27,.96],[.73,.96],[.73,.45],[.86,.55],[.97,.37],[.75,.10],[.62,.06]], 0.22) },
+  polo:     { w: 3.0, h: 2.6, kind: 'polo', neck: 0.15, path: TEE([[.38,.05],[.25,.08],[.03,.30],[.14,.44],[.27,.36],[.27,.97],[.73,.97],[.73,.36],[.86,.44],[.97,.30],[.75,.08],[.62,.05]], 0.15) },
+  sudadera: { w: 3.3, h: 3.05, kind: 'sweat', neck: 0.11, bulge: 0.3, path: TEE([[.40,.04],[.24,.07],[.03,.80],[.15,.85],[.28,.40],[.28,.96],[.72,.96],[.72,.40],[.85,.85],[.97,.80],[.76,.07],[.60,.04]], 0.11) },
+  canguro:  { w: 3.3, h: 3.05, kind: 'hood', neck: 0.09, bulge: 0.34, path: TEE([[.40,.04],[.24,.07],[.03,.80],[.15,.85],[.28,.40],[.28,.96],[.72,.96],[.72,.40],[.85,.85],[.97,.80],[.76,.07],[.60,.04]], 0.09) },
+  llavero:  { w: 1.8, h: 2.3, kind: 'key', neck: 0, bulge: 0, path: () => { const p = new Path2D(); return p; } }
+};
+// Llavero: rectángulo redondeado con agujero (se define aparte porque necesita W/H)
+GARMENTS.llavero.path = (side, W, H) => {
+  const p = new Path2D(), r = 0.1 * W;
+  p.roundRect(0.02 * W, 0.02 * H, 0.96 * W, 0.96 * H, r);
+  p.moveTo(0.5 * W + 0.06 * W, 0.12 * H);
+  p.arc(0.5 * W, 0.12 * H, 0.06 * W, 0, TAU, true);
+  return p;
+};
+
+const WRAP = {
+  vaso:  { circ: 4.96, h: 2.5, win: { x: 0.12, y: 0.14, w: 0.26, h: 0.68 } },
+  taza:  { circ: 5.5,  h: 1.5, win: { x: 0.12, y: 0.12, w: 0.26, h: 0.74 } },
+  gorra: { circ: 8.2,  h: 2.05, win: { x: 0.15, y: 0.16, w: 0.20, h: 0.66 }, ratio: 0.25 }
+};
+
+export const STYLE_KEY = { 'Básico': 'basico', 'Oversize': 'oversize', 'Crop top': 'crop' };
+
+export class Viewer {
+  constructor(el) {
+    this.el = el;
+    this.designs = [];
+    this.selectedId = null;
+    this.showSel = true;
+    this.color = '#F4F1EA';
+    this.onSelect = () => {}; this.onChange = () => {};
+    this.targetRot = 0;
+    this.drag = null;
+
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.domElement.setAttribute('aria-label', 'Vista 3D de tu prenda. Arrastra para girarla.');
+    r.domElement.tabIndex = 0;
+    el.appendChild(r.domElement);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+    this.camera.position.set(0, 0, 9);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xf0e8da, 2.1));
+    const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(3, 5, 6); this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0xffe9d6, 0.7); rim.position.set(-5, 2, -5); this.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(-4, -2, 5); this.scene.add(fill);
+
+    this.group = new THREE.Group(); this.scene.add(this.group);
+    this.raycaster = new THREE.Raycaster();
+
+    // Nuestro puntero va ANTES de OrbitControls para poder pausar el giro cuando arrastras un diseño
+    const dom = r.domElement;
+    dom.style.touchAction = 'none';
+    dom.addEventListener('pointerdown', (e) => this.#down(e), true);
+    window.addEventListener('pointermove', (e) => this.#move(e));
+    window.addEventListener('pointerup', (e) => this.#up(e));
+    window.addEventListener('pointercancel', (e) => this.#up(e));
+
+    const c = this.controls = new OrbitControls(this.camera, dom);
+    c.enableDamping = true; c.dampingFactor = 0.08; c.enablePan = false;
+    c.minDistance = 3.5; c.maxDistance = 16;
+    c.autoRotate = true; c.autoRotateSpeed = 1.6;
+    c.addEventListener('start', () => { c.autoRotate = false; });
+
+    new ResizeObserver(() => this.#resize()).observe(el);
+    this.#resize();
+    requestAnimationFrame(() => this.#loop());
+  }
+
+  // ---------- API ----------
+  setProduct(id, styleName) {
+    this.id = id;
+    const key = id === 'polera' ? (STYLE_KEY[styleName] || 'basico') : id;
+    this.#clear();
+    if (GARMENTS[key]) this.#buildFlat(key);
+    else if (WRAP[id]) this.#buildWrap(id);
+    this.group.rotation.y = 0; this.targetRot = 0;
+    this.controls.autoRotate = true;
+    this.#fit();
+    this.refresh();
+  }
+  setColor(hex) { this.color = hex; this.refresh(); }
+  setDesigns(list, selectedId) { this.designs = list; this.selectedId = selectedId ?? this.selectedId; this.refresh(); }
+  select(id) { this.selectedId = id; this.refresh(); }
+  showSide(side) {
+    this.controls.autoRotate = false;
+    this.camera.position.set(0, 0, this.dist || 9); this.controls.target.set(0, 0, 0); this.controls.update();
+    this.targetRot = side === 'back' ? Math.PI : 0;
+  }
+  refresh() {
+    if (!this.surf) return;
+    this.#paint();
+    this.tints.forEach(m => m.color.set(this.color));
+  }
+  snapshot(side, width = 480) {
+    const keep = { rot: this.group.rotation.y, sel: this.showSel, ar: this.controls.autoRotate };
+    this.showSel = false; this.#paint();
+    this.group.rotation.y = side === 'back' ? Math.PI : 0;
+    this.camera.position.set(0, 0, this.dist || 9); this.camera.lookAt(0, 0, 0);
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement, ratio = src.height / src.width;
+    const cv = document.createElement('canvas'); cv.width = width; cv.height = Math.round(width * ratio);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#F3EEE5'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(src, 0, 0, cv.width, cv.height);
+    this.group.rotation.y = keep.rot; this.showSel = keep.sel; this.#paint();
+    return cv.toDataURL('image/jpeg', 0.82);
+  }
+
+  // ---------- construcción ----------
+  #clear() {
+    this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.map?.dispose(); m.dispose(); }); } });
+    this.group.clear();
+    this.surf = null; this.tints = []; this.hit = [];
+  }
+  #tintMat(extra = {}) { const m = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.85, side: THREE.DoubleSide, ...extra }); this.tints.push(m); return m; }
+  #sheetMat(cv) {
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    return { tex, mat: new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.88 }) };
+  }
+
+  #buildFlat(key) {
+    const def = this.def = GARMENTS[key]; this.key = key;
+    const W = 1024, H = Math.round(1024 * def.h / def.w);
+    const nx = 96, ny = Math.round(96 * def.h / def.w);
+    // campo de "inflado": cuánto se separa la tela del centro según la distancia al borde
+    const B = def.bulge ?? 0.26, R = 0.5;
+    const inside = new Uint8Array((nx + 1) * (ny + 1));
+    const ctx = document.createElement('canvas').getContext('2d');
+    const mp = def.path('front', nx, ny);
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[j * (nx + 1) + i] = ctx.isPointInPath(mp, i, j, 'evenodd') ? 1 : 0;
+    const dist = new Float32Array(inside.length).fill(1e3);
+    for (let k = 0; k < inside.length; k++) if (!inside[k]) dist[k] = 0;
+    const idx = (i, j) => j * (nx + 1) + i;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { // pasada ida
+      let d = dist[idx(i, j)];
+      if (i > 0) d = Math.min(d, dist[idx(i - 1, j)] + 1);
+      if (j > 0) d = Math.min(d, dist[idx(i, j - 1)] + 1);
+      if (i > 0 && j > 0) d = Math.min(d, dist[idx(i - 1, j - 1)] + 1.41);
+      if (i < nx && j > 0) d = Math.min(d, dist[idx(i + 1, j - 1)] + 1.41);
+      dist[idx(i, j)] = d;
+    }
+    for (let j = ny; j >= 0; j--) for (let i = nx; i >= 0; i--) { // pasada vuelta
+      let d = dist[idx(i, j)];
+      if (i < nx) d = Math.min(d, dist[idx(i + 1, j)] + 1);
+      if (j < ny) d = Math.min(d, dist[idx(i, j + 1)] + 1);
+      if (i < nx && j < ny) d = Math.min(d, dist[idx(i + 1, j + 1)] + 1.41);
+      if (i > 0 && j < ny) d = Math.min(d, dist[idx(i - 1, j + 1)] + 1.41);
+      dist[idx(i, j)] = d;
+    }
+    const geo = new THREE.PlaneGeometry(def.w, def.h, nx, ny);
+    const pos = geo.attributes.position, cell = def.w / nx;
+    for (let k = 0; k < pos.count; k++) {
+      const t = Math.min(dist[k] * cell / R, 1);
+      const x = pos.getX(k), y = pos.getY(k);
+      pos.setZ(k, B * Math.sin(t * Math.PI / 2) * (1 + 0.05 * Math.sin(x * 5 + y * 3)) + (inside[k] ? 0.012 : 0));
+    }
+    geo.computeVertexNormals();
+
+    const sides = {};
+    for (const side of ['front', 'back']) {
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const { tex, mat } = this.#sheetMat(cv);
+      const mesh = new THREE.Mesh(geo, mat);
+      if (side === 'back') mesh.rotation.y = Math.PI;
+      mesh.userData.side = side;
+      this.group.add(mesh); this.hit.push(mesh);
+      sides[side] = { cv, tex, win: { x: 0, y: 0, w: W, h: H } };
+    }
+    this.surf = { layout: 'flat', sides, W, H };
+
+    if (def.kind === 'key') {
+      const sh = new THREE.Shape(), w = def.w * 0.94, h = def.h * 0.94, r = 0.18;
+      sh.moveTo(-w / 2 + r, -h / 2); sh.lineTo(w / 2 - r, -h / 2); sh.absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0);
+      sh.lineTo(w / 2, h / 2 - r); sh.absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2);
+      sh.lineTo(-w / 2 + r, h / 2); sh.absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI);
+      sh.lineTo(-w / 2, -h / 2 + r); sh.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5);
+      const holeY = def.h / 2 - 0.12 * def.h, hole = new THREE.Path(); hole.absarc(0, holeY, 0.06 * def.w, 0, TAU, true); sh.holes.push(hole);
+      const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), this.#tintMat());
+      body.position.z = -0.04; this.group.add(body);
+      geo.translate(0, 0, 0.042);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 14, 40), new THREE.MeshStandardMaterial({ color: 0xb9bec7, metalness: 0.85, roughness: 0.3 }));
+      ring.position.set(0, holeY + 0.2, 0); this.group.add(ring);
+    }
+    if (def.kind === 'hood') {
+      const m = this.#tintMat();
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 24), m);
+      hood.scale.set(1.1, 1.0, 0.75); hood.position.set(0, def.h / 2 - 0.2, -0.34); this.group.add(hood);
+      const rimM = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.13, 18, 48), m);
+      rimM.scale.set(1.0, 0.8, 0.9); rimM.position.set(0, def.h / 2 - 0.26, 0.04); rimM.rotation.x = 0.35; this.group.add(rimM);
+    }
+  }
+
+  #buildWrap(id) {
+    const s = WRAP[id], W = 2048, H = Math.round(W * (s.ratio ?? s.h / s.circ));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const { tex, mat } = this.#sheetMat(cv); mat.alphaTest = 0; mat.side = id === 'gorra' ? THREE.DoubleSide : THREE.FrontSide;
+    const frontWin = { x: s.win.x * W, y: s.win.y * H, w: s.win.w * W, h: s.win.h * H };
+    const backWin = { ...frontWin, x: (s.win.x + 0.5) * W };
+    this.surf = { layout: 'wrap', cv, tex, W, H, sides: { front: { win: frontWin }, back: { win: backWin } } };
+    let body;
+    if (id === 'vaso') {
+      body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.68, 2.5, 72, 1, true, -Math.PI / 2, TAU), mat);
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.68, 40), this.#tintMat()); bottom.rotation.x = Math.PI / 2; bottom.position.y = -1.25;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 48), new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5 })); lid.position.y = 1.3;
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 12), new THREE.MeshStandardMaterial({ color: 0xff5b2e, roughness: 0.4 })); straw.position.set(0.12, 1.8, 0); straw.rotation.z = -0.12;
+      this.group.add(bottom, lid, straw);
+    } else if (id === 'taza') {
+      body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.85, 1.5, 72, 1, true, -Math.PI / 2, TAU), mat);
+      const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.8, 1.48, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0xf5f1ea, side: THREE.BackSide, roughness: 0.4 }));
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(0.8, 40), new THREE.MeshStandardMaterial({ color: 0xf5f1ea, roughness: 0.4 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.5;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.03, 10, 64), this.#tintMat()); rim.rotation.x = Math.PI / 2; rim.position.y = 0.75;
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.09, 16, 36, Math.PI), this.#tintMat());
+      handle.rotation.z = -Math.PI / 2; handle.position.set(0.85, 0.02, 0); handle.scale.set(1.15, 1.1, 1);
+      this.group.add(inner, floor, rim, handle);
+    } else { // gorra
+      body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 64, 32, 0, TAU, 0, Math.PI / 2), mat);
+      body.scale.y = 0.85;
+      const vis = new THREE.Shape(); vis.absellipse(0, 0, 1.15, 1.05, 0, Math.PI, false); vis.closePath();
+      const visor = new THREE.Mesh(new THREE.ExtrudeGeometry(vis, { depth: 0.06, bevelEnabled: false }), this.#tintMat());
+      visor.rotation.x = Math.PI / 2 + 0.22; visor.position.set(0, 0.02, 1.0); visor.scale.set(1.0, 1.0, 1.0);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), this.#tintMat()); knob.position.y = 1.3 * 0.85 + 0.02;
+      this.group.add(visor, knob);
+      this.group.position.y = -0.3;
+    }
+    body.userData.wrap = true; this.group.add(body); this.hit.push(body);
+  }
+
+  #fit() {
+    const dims = this.def && this.surf?.layout === 'flat' ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
+    const fov = this.camera.fov * Math.PI / 180, asp = this.camera.aspect || 1;
+    const d = Math.max(dims.h / (2 * Math.tan(fov / 2)), dims.w / (2 * Math.tan(fov / 2) * asp)) * 1.12 + 0.6;
+    this.dist = d;
+    this.camera.position.set(0, 0.0, d); this.controls.target.set(0, this.id === 'gorra' ? 0.2 : 0, 0); this.controls.update();
+    this.group.position.y = this.id === 'gorra' ? -0.45 : 0;
+  }
+
+  // ---------- pintura de texturas ----------
+  #paint() {
+    const S = this.surf;
+    if (S.layout === 'flat') {
+      for (const side of ['front', 'back']) {
+        const s = S.sides[side], ctx = s.cv.getContext('2d'), W = S.W, H = S.H;
+        ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        const path = this.def.path(side, W, H);
+        ctx.clip(path, 'evenodd');
+        ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H);
+        const g = ctx.createRadialGradient(W * 0.5, H * 0.35, H * 0.05, W * 0.5, H * 0.5, H * 0.75);
+        g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        this.#grain(ctx, W, H);
+        this.#details(ctx, side, W, H);
+        ctx.lineWidth = 22; ctx.strokeStyle = 'rgba(0,0,0,0.07)'; ctx.stroke(path);
+        this.#drawDesigns(ctx, side, s.win);
+        ctx.restore();
+        s.tex.needsUpdate = true;
+      }
+    } else {
+      const { cv, W, H } = S, ctx = cv.getContext('2d');
+      ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H);
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.10)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      if (this.id === 'gorra') { // costuras de los gajos
+        ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 5;
+        for (let i = 0; i < 6; i++) { const x = (i / 6) * W; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      }
+      for (const side of ['front', 'back']) {
+        const win = S.sides[side].win;
+        ctx.save(); ctx.beginPath(); ctx.rect(win.x, win.y, win.w, win.h); ctx.clip();
+        this.#drawDesigns(ctx, side, win); ctx.restore();
+      }
+      S.tex.needsUpdate = true;
+    }
+  }
+  #grain(ctx, W, H) {
+    if (!Viewer.noise) {
+      const n = document.createElement('canvas'); n.width = n.height = 96;
+      const c = n.getContext('2d'), img = c.createImageData(96, 96);
+      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 16; }
+      c.putImageData(img, 0, 0); Viewer.noise = n;
+    }
+    ctx.fillStyle = ctx.createPattern(Viewer.noise, 'repeat'); ctx.fillRect(0, 0, W, H);
+  }
+  #details(ctx, side, W, H) {
+    const k = this.def.kind, c = this.color, dark = shade(c, -0.22), darker = shade(c, -0.35);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const neckPath = this.def.path(side, W, H);
+    if (k === 'tee' || k === 'polo' || k === 'sweat' || k === 'hood') { // cuello acanalado
+      ctx.save(); ctx.lineWidth = k === 'tee' || k === 'polo' ? 26 : 34; ctx.strokeStyle = dark;
+      const p0 = (k === 'sweat' || k === 'hood') ? [.40, .04] : [.38, .05];
+      const depth = (side === 'front' ? this.def.neck : this.def.neck * 0.32) * H;
+      ctx.beginPath(); ctx.moveTo((1 - p0[0]) * W, p0[1] * H); ctx.quadraticCurveTo(0.5 * W, p0[1] * H + depth * 2, p0[0] * W, p0[1] * H); ctx.stroke(); ctx.restore();
+    }
+    if (k === 'tee' || k === 'polo') { // dobladillo
+      ctx.setLineDash([16, 12]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.28)';
+      const y = (this.def.h > 2.5 ? 0.93 : 0.92) * H;
+      ctx.beginPath(); ctx.moveTo(.27 * W, y); ctx.lineTo(.73 * W, y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (k === 'polo') {
+      if (side === 'front') {
+        ctx.fillStyle = shade(c, -0.10); ctx.strokeStyle = darker; ctx.lineWidth = 5;
+        for (const m of [1, -1]) {
+          const X = x => (m === 1 ? x : 1 - x) * W;
+          ctx.beginPath(); ctx.moveTo(X(.36), .04 * H); ctx.lineTo(X(.495), .19 * H); ctx.lineTo(X(.42), .235 * H); ctx.lineTo(X(.29), .075 * H); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.strokeStyle = darker; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(.5 * W, .19 * H); ctx.lineTo(.5 * W, .40 * H); ctx.stroke();
+        ctx.fillStyle = darker; for (const yy of [.25, .32, .38]) { ctx.beginPath(); ctx.arc(.5 * W + 14, yy * H, 8, 0, TAU); ctx.fill(); }
+      } else { ctx.strokeStyle = shade(c, -0.10); ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(.37 * W, .052 * H); ctx.lineTo(.63 * W, .052 * H); ctx.stroke(); }
+    }
+    if (k === 'sweat' || k === 'hood') { // puños y cintura acanalados
+      ctx.fillStyle = 'rgba(0,0,0,.13)';
+      ctx.fillRect(0, .90 * H, W, H);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, .76 * H, .30 * W, .3 * H); ctx.rect(.70 * W, .76 * H, .3 * W, .3 * H); ctx.clip();
+      ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+      ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 3;
+      for (let x = .28; x < .72; x += .02) { ctx.beginPath(); ctx.moveTo(x * W, .90 * H); ctx.lineTo(x * W, .96 * H); ctx.stroke(); }
+    }
+    if (k === 'hood' && side === 'front') {
+      ctx.strokeStyle = dark; ctx.lineWidth = 7; ctx.fillStyle = 'rgba(0,0,0,.07)';
+      ctx.beginPath(); ctx.moveTo(.30 * W, .64 * H); ctx.lineTo(.70 * W, .64 * H); ctx.lineTo(.75 * W, .88 * H); ctx.lineTo(.25 * W, .88 * H); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = shade(c, 0.45); ctx.lineWidth = 7;
+      for (const x of [.44, .56]) { ctx.beginPath(); ctx.moveTo(x * W, .16 * H); ctx.lineTo((x + (x < .5 ? -.01 : .01)) * W, .43 * H); ctx.stroke(); ctx.fillStyle = shade(c, 0.45); ctx.fillRect(x * W - 6, .43 * H, 12, 26); }
+    }
+    if (k === 'key') { ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.stroke(neckPath); }
+  }
+  #drawDesigns(ctx, side, win) {
+    for (const d of this.designs) {
+      if (d.side !== side || !d.img) continue;
+      const { dw, dh } = this.#size(d, win);
+      ctx.save();
+      ctx.translate(win.x + d.x * win.w, win.y + d.y * win.h); ctx.rotate(d.rot * Math.PI / 180);
+      ctx.drawImage(d.img, -dw / 2, -dh / 2, dw, dh);
+      if (this.showSel && d.id === this.selectedId) {
+        ctx.setLineDash([14, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#FF5B2E'; ctx.strokeRect(-dw / 2 - 8, -dh / 2 - 8, dw + 16, dh + 16);
+        ctx.setLineDash([]); ctx.fillStyle = '#FF5B2E';
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.arc(sx * (dw / 2 + 8), sy * (dh / 2 + 8), 9, 0, TAU); ctx.fill(); }
+      }
+      ctx.restore();
+    }
+  }
+  #size(d, win) { const dw = d.w * win.w; return { dw, dh: dw * (d.aspect || 1) }; }
+
+  // ---------- interacción ----------
+  #ray(e) {
+    const rc = this.renderer.domElement.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), this.camera);
+    this.group.updateMatrixWorld(true);
+    return this.raycaster.intersectObjects(this.hit, false)[0] || null;
+  }
+  #where(hit) { // → { side, lx, ly } con coordenadas normalizadas dentro de la ventana de impresión
+    const S = this.surf; if (!hit || !hit.uv) return null;
+    if (S.layout === 'flat') return { side: hit.object.userData.side, lx: hit.uv.x, ly: 1 - hit.uv.y };
+    const px = hit.uv.x * S.W, py = (1 - hit.uv.y) * S.H;
+    for (const side of ['front', 'back']) {
+      const w = S.sides[side].win;
+      if (px >= w.x - w.w * 0.2 && px <= w.x + w.w * 1.2 && py >= w.y - w.h * 0.2 && py <= w.y + w.h * 1.2) return { side, lx: (px - w.x) / w.w, ly: (py - w.y) / w.h };
+    }
+    return null;
+  }
+  #winOf(side) { const S = this.surf; return S.layout === 'flat' ? S.sides[side].win : S.sides[side].win; }
+  #hitDesign(side, lx, ly) {
+    const win = this.#winOf(side);
+    for (let i = this.designs.length - 1; i >= 0; i--) {
+      const d = this.designs[i]; if (d.side !== side || !d.img) continue;
+      const { dw, dh } = this.#size(d, win);
+      const dx = (lx - d.x) * win.w, dy = (ly - d.y) * win.h, a = -d.rot * Math.PI / 180;
+      const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(rx) <= dw / 2 + 12 && Math.abs(ry) <= dh / 2 + 12) return d;
+    }
+    return null;
+  }
+  #down(e) {
+    if (!this.surf || e.button > 0) return;
+    const w = this.#where(this.#ray(e)); if (!w) return;
+    const d = this.#hitDesign(w.side, w.lx, w.ly); if (!d) return;
+    this.controls.enabled = false; this.controls.autoRotate = false;
+    this.drag = { id: d.id, side: w.side, ox: w.lx - d.x, oy: w.ly - d.y, pid: e.pointerId };
+    this.selectedId = d.id; this.onSelect(d.id); this.#paint();
+    e.stopPropagation();
+  }
+  #move(e) {
+    if (!this.drag || e.pointerId !== this.drag.pid) return;
+    const w = this.#where(this.#ray(e)); if (!w || w.side !== this.drag.side) return;
+    const d = this.designs.find(x => x.id === this.drag.id); if (!d) return;
+    d.x = Math.min(1, Math.max(0, w.lx - this.drag.ox)); d.y = Math.min(1, Math.max(0, w.ly - this.drag.oy));
+    this.#paint(); this.onChange();
+  }
+  #up(e) { if (this.drag && e.pointerId === this.drag.pid) { this.drag = null; this.controls.enabled = true; } }
+
+  #resize() {
+    const w = this.el.clientWidth || 300, h = this.el.clientHeight || 300;
+    this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    if (this.surf) this.#fit();
+  }
+  #loop() {
+    requestAnimationFrame(() => this.#loop());
+    if (!this.el.offsetParent) return; // oculto: no gastar batería
+    const dr = this.targetRot - this.group.rotation.y;
+    if (Math.abs(dr) > 0.002) this.group.rotation.y += dr * 0.12;
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+}
