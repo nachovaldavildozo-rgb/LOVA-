@@ -35,6 +35,7 @@
         <button class="on" data-tab="pedidos" type="button">Pedidos <span class="badge" id="b-new" hidden>0</span></button>
         <button data-tab="noticias" type="button">Noticias</button>
         <button data-tab="galeria" type="button">Galería</button>
+        <button data-tab="colores" type="button">Colores</button>
       </div>
 
       <div id="tab-pedidos">
@@ -51,6 +52,27 @@
           <button class="btn primary" type="submit" style="margin-top:14px">Publicar</button>
         </form>
         <div id="news-list"></div>
+      </div>
+      <div id="tab-colores" hidden>
+        <form class="card" id="col-form">
+          <h2 style="font-size:20px">Colores por producto</h2>
+          <p class="note">Cada producto tiene su propia lista (los vasos pueden tener brillantes que las poleras no). Si un producto no tiene colores aquí, usa los de <code>config.js</code>.</p>
+          <label>Producto
+            <select name="producto" id="col-prod">
+              <option value="polera">Polera</option><option value="polo">Polera con cuello</option><option value="sudadera">Sudadera</option>
+              <option value="canguro">Canguro</option><option value="llavero">Llavero</option><option value="vaso">Vaso</option><option value="taza">Taza</option><option value="gorra">Gorra</option>
+            </select></label>
+          <label>Nombre <small>(lo ve el cliente)</small><input name="nombre" maxlength="40" required placeholder="Ej: Vino y gris"></label>
+          <div class="col-row">
+            <label>Color principal<input type="color" name="hex" value="#3E5C8A" required></label>
+            <label id="col-h2-wrap" hidden>Mangas y capucha<input type="color" name="hex2" value="#B9BBC0"></label>
+          </div>
+          <label class="chk" id="col-h2-on-wrap" hidden><input type="checkbox" id="col-h2-on"> Combinar con otro color en mangas y capucha</label>
+          <label class="chk"><input type="checkbox" name="brillo"> Acabado brillante ✦</label>
+          <div class="col-actions"><button class="btn primary" type="submit">Añadir color</button>
+          <button class="btn ghost" type="button" id="col-seed">Cargar los colores base de este producto</button></div>
+        </form>
+        <div id="col-list"></div>
       </div>
       <div id="tab-galeria" hidden>
         <form class="card" id="gal-form">

@@ -16,6 +16,29 @@ let toastT;
 const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2800); };
 
 /* ============ utilidades de imagen (seguridad: todo se re-codifica) ============ */
+/* ============ colores por producto (del admin, o los de config.js) ============ */
+let COLS = {};
+const okHex = (h) => /^#[0-9a-fA-F]{6}$/.test(h || '');
+const coloresDe = (id) => {
+  const db = COLS[id]; if (db?.length) return db;
+  return (CFG.coloresPor?.[id] || CFG.colores).filter((k) => okHex(k.h));
+};
+const setViewerColor = (k) => S.viewer.setColor(k.h, k.h2 || null, !!k.brillo);
+async function loadColores() {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.from('colores').select('producto,nombre,hex,hex2,brillo,orden').eq('visible', true).order('orden').order('created_at');
+    if (error || !data) return;
+    COLS = {};
+    for (const r of data) if (okHex(r.hex) && (!r.hex2 || okHex(r.hex2))) (COLS[r.producto] ||= []).push({ n: r.nombre, h: r.hex, h2: r.hex2 || null, brillo: !!r.brillo });
+    if (S.cfg) {
+      const list = coloresDe(S.cfg.id);
+      const k = list.find((x) => x.n === S.cfg.color.n) || list[0];
+      if (k) { S.cfg.color = k; setViewerColor(k); }
+      if (curStep() === 'Color') renderPanel();
+    }
+  } catch { /* se quedan los de config.js */ }
+}
 const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); if (/^https?:/.test(src)) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = src; });
 async function rasterize(file, max = 1400, forceJpeg = false) {
   if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Formato no permitido. Usa PNG, JPG o WEBP.');
@@ -118,11 +141,11 @@ function startConfig(id) {
     catch { $('#viewer').innerHTML = '<p style="padding:30px;font-weight:700">Tu navegador no pudo abrir la vista 3D. Escríbenos por WhatsApp y te ayudamos.</p>'; return; }
     S.viewer.onSelect = (sid) => { if (S.cfg) { S.cfg.selId = sid; if (curStep() === 'Diseño') renderPanel(); } };
   }
-  S.cfg = { id, p, estilo: p.estilos?.[0] ?? null, color: CFG.colores[0], designs: [], selId: null, side: 'front', talla: CFG.tallas[1] || CFG.tallas[0], qty: S.mode === 'grande' ? 10 : 1, tallas: Object.fromEntries(CFG.tallas.map((t) => [t, 0])), step: 0, added: false };
+  S.cfg = { id, p, estilo: p.estilos?.[0] ?? null, color: coloresDe(id)[0], designs: [], selId: null, side: 'front', talla: CFG.tallas[1] || CFG.tallas[0], qty: S.mode === 'grande' ? 10 : 1, tallas: Object.fromEntries(CFG.tallas.map((t) => [t, 0])), step: 0, added: false };
   if (S.mode === 'grande') { S.cfg.tallas[CFG.tallas[1] || CFG.tallas[0]] = 10; }
   S.steps = p.estilos ? ['Estilo', 'Color', 'Diseño', 'Cotizar'] : ['Color', 'Diseño', 'Cotizar'];
   const V = S.viewer;
-  V.setProduct(id, S.cfg.estilo); V.setColor(S.cfg.color.h); V.setDesigns([], null); V.showSide('front'); V.controls.autoRotate = true;
+  V.setProduct(id, S.cfg.estilo); setViewerColor(S.cfg.color); V.setDesigns([], null); V.showSide('front'); V.controls.autoRotate = true;
   $$('#side-seg button').forEach((b) => b.classList.toggle('on', b.dataset.side === 'front'));
   $('#cfg-titulo').textContent = p.nombre + (S.mode === 'grande' ? ' · pedido grande' : '');
   renderPanel();
@@ -144,8 +167,8 @@ function renderPanel() {
     body.innerHTML = `<p class="lab">Elige el estilo</p><div class="opts">${c.p.estilos.map((e) => `<button type="button" class="opt" data-act="estilo" data-v="${esc(e)}" aria-pressed="${c.estilo === e}">${esc(e)}<small>${ESTILO_INFO[e] || ''}${CFG.recargoEstilo[e] ? ' · +Bs ' + CFG.recargoEstilo[e] : ''}</small></button>`).join('')}</div>
       <p class="note" style="margin-top:14px">La prenda de la derecha cambia para que veas cómo cae.</p>`;
   } else if (st === 'Color') {
-    body.innerHTML = `<p class="lab">Color <span style="text-transform:none;letter-spacing:0">· ${esc(c.color.n)}</span></p><div class="swatches">${CFG.colores.map((k) => `<button type="button" class="sw" data-act="color" data-v="${esc(k.n)}" aria-pressed="${c.color.n === k.n}" aria-label="${esc(k.n)}"><i style="background:${esc(k.h)}"></i>${esc(k.n)}</button>`).join('')}</div>
-      <p class="note" style="margin-top:14px">Solo mostramos los colores que tenemos en stock.</p>`;
+    body.innerHTML = `<p class="lab">Color <span style="text-transform:none;letter-spacing:0">· ${esc(c.color.n)}</span></p><div class="swatches">${coloresDe(c.id).map((k) => `<button type="button" class="sw" data-act="color" data-v="${esc(k.n)}" aria-pressed="${c.color.n === k.n}" aria-label="${esc(k.n)}"><i style="background:${k.h2 ? `linear-gradient(90deg,${esc(k.h)} 50%,${esc(k.h2)} 50%)` : esc(k.h)}"></i>${esc(k.n)}${k.brillo ? ' ✦' : ''}</button>`).join('')}</div>
+      <p class="note" style="margin-top:14px">Solo mostramos los colores que tenemos en stock${coloresDe(c.id).some((k) => k.brillo) ? ' · ✦ = brillante' : ''}.</p>`;
   } else if (st === 'Diseño') {
     renderDesignStep();
   } else {
@@ -247,8 +270,8 @@ $('#panel').addEventListener('click', async (e) => {
   const c = S.cfg, act = el.dataset.act, v = el.dataset.v, V = S.viewer;
   const mut = (fn) => { fn(); renderQuote(); };
   switch (act) {
-    case 'estilo': c.estilo = v; V.setProduct(c.id, v); V.setColor(c.color.h); syncViewer(); V.showSide(c.side); renderPanel(); break;
-    case 'color': c.color = CFG.colores.find((k) => k.n === v); V.setColor(c.color.h); renderPanel(); break;
+    case 'estilo': c.estilo = v; V.setProduct(c.id, v); setViewerColor(c.color); syncViewer(); V.showSide(c.side); renderPanel(); break;
+    case 'color': c.color = coloresDe(c.id).find((k) => k.n === v) || c.color; setViewerColor(c.color); renderPanel(); break;
     case 'lib': await addLibDesign(v); break;
     case 'upload': $('#up').click(); break;
     case 'pick': c.selId = v; V.select(v); renderPanel(); break;
@@ -401,4 +424,5 @@ window.addEventListener('beforeunload', (e) => { if (S.cart.length) { e.preventD
 window.addEventListener('hashchange', route);
 renderHome().finally(() => {});
 loadGaleria();
+loadColores();
 route();

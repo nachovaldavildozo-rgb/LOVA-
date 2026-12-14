@@ -39,3 +39,12 @@
 .gal-it .nm{font:600 13px var(--body);padding:8px 10px 4px}
 .gal-it .ac{display:flex;gap:6px;padding:4px 10px 10px;flex-wrap:wrap}
 .gal-it .ac .btn{padding:7px 10px;font-size:11px}
+
+.col-row{display:flex;gap:16px;flex-wrap:wrap}.col-row input[type=color]{width:70px;height:44px;padding:2px;border:1px solid var(--ink);border-radius:6px;background:#fff}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600}.chk input{width:auto}
+.col-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.col-h{margin:22px 0 4px;font:500 20px var(--disp)}
+.col-it{display:flex;align-items:center;gap:12px;border:1px solid var(--ink);border-radius:6px;padding:8px 12px;margin-top:8px;background:var(--card)}
+.col-it.off{opacity:.45}.col-it .dot{width:34px;height:34px;border-radius:50%;border:1px solid var(--ink);flex:none}
+.col-it .nm{flex:1;font-weight:700}.col-it .btn{padding:7px 10px;font-size:11px}
+[hidden]{display:none!important}

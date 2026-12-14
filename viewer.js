@@ -24,14 +24,19 @@ const TEE = (pts, neck, rad = RAD_TEE) => { const f = (side, W, H) => {
   p.closePath();
   return p;
 }; f.pts = pts; f.neck = neck; return f; };
+const HOOD_PTS = [[.38,.235],[.27,.265],[.045,.93],[.15,.96],[.285,.43],[.285,.96],[.715,.96],[.715,.43],[.85,.96],[.955,.93],[.73,.265],[.62,.235]];
+const HOOD = (pts) => { const base = TEE(pts, 0, [0, .05, .014, .014, .05, .02, .02, .05, .014, .014, .05, 0]);
+  const f = (side, W, H) => { const p = base(side, W, H), h = new Path2D(), X = (v) => v * W, Y = (v) => v * H;
+    h.moveTo(X(.665), Y(.255)); h.bezierCurveTo(X(.745), Y(.12), X(.67), Y(.012), X(.5), Y(.012)); h.bezierCurveTo(X(.33), Y(.012), X(.255), Y(.12), X(.335), Y(.255)); h.closePath(); p.addPath(h); return p; };
+  f.pts = pts; f.neck = 0.09; return f; };
 const GARMENTS = {
   basico:   { w: 3.0, h: 2.6, kind: 'tee',  neck: 0.17, path: TEE([[.375,.045],[.255,.085],[.035,.30],[.145,.43],[.275,.355],[.275,.965],[.725,.965],[.725,.355],[.855,.43],[.965,.30],[.745,.085],[.625,.045]], 0.17) },
   oversize: { w: 3.5, h: 2.95, kind: 'tee', neck: 0.16, bulge: 0.34, path: TEE([[.385,.045],[.235,.095],[.00,.35],[.10,.50],[.225,.415],[.225,.975],[.775,.975],[.775,.415],[.90,.50],[1.0,.35],[.765,.095],[.615,.045]], 0.16) },
   crop:     { w: 3.0, h: 2.0, kind: 'tee',  neck: 0.22, path: TEE([[.375,.06],[.255,.10],[.035,.37],[.145,.55],[.275,.46],[.275,.955],[.725,.955],[.725,.46],[.855,.55],[.965,.37],[.745,.10],[.625,.06]], 0.22) },
   polo:     { w: 3.0, h: 2.6, kind: 'polo', neck: 0.15, path: TEE([[.375,.045],[.255,.085],[.035,.30],[.145,.43],[.275,.355],[.275,.965],[.725,.965],[.725,.355],[.855,.43],[.965,.30],[.745,.085],[.625,.045]], 0.15) },
   sudadera: { w: 3.3, h: 3.05, kind: 'sweat', neck: 0.11, bulge: 0.3, path: TEE([[.395,.04],[.245,.075],[.035,.80],[.15,.85],[.285,.40],[.285,.96],[.715,.96],[.715,.40],[.85,.85],[.965,.80],[.755,.075],[.605,.04]], 0.11, [0, .05, .014, .014, .05, .02, .02, .05, .014, .014, .05, 0]) },
-  canguro:  { w: 3.3, h: 3.05, kind: 'hood', neck: 0.09, bulge: 0.34, path: TEE([[.395,.04],[.245,.075],[.035,.80],[.15,.85],[.285,.40],[.285,.96],[.715,.96],[.715,.40],[.85,.85],[.965,.80],[.755,.075],[.605,.04]], 0.09, [0, .05, .014, .014, .05, .02, .02, .05, .014, .014, .05, 0]) },
-  llavero:  { w: 1.8, h: 2.3, kind: 'key', neck: 0, bulge: 0, path: (side, W, H) => { const p = new Path2D(), r = 0.18 / 2.3 * H, x = W * 0.03, y = H * 0.03; p.roundRect(x, y, W - 2 * x, H - 2 * y, r); p.arc(W / 2, H * 0.12, 0.06 * W, 0, Math.PI * 2); return p; } }
+  canguro:  { w: 3.3, h: 3.05, kind: 'hood', neck: 0.09, bulge: 0.3, path: HOOD(HOOD_PTS) },
+  llavero:  { w: 1.8, h: 2.3, kind: 'key', neck: 0, bulge: 0, path: (side, W, H) => { const p = new Path2D(), r = 0.18 / 2.3 * H, x = W * 0.03, y = H * 0.03; p.roundRect(x, y, W - 2 * x, H - 2 * y, r); p.arc(W / 2, H * 0.12, 0.06 * W, 0, Math.PI * 2, true); return p; } }
 };
 // Llavero: rectángulo redondeado con agujero (se define aparte porque necesita W/H)
 GARMENTS.llavero.path = (side, W, H) => {
@@ -56,7 +61,7 @@ export class Viewer {
     this.designs = [];
     this.selectedId = null;
     this.showSel = true;
-    this.color = '#F4F1EA';
+    this.color = '#F4F1EA'; this.color2 = '#F4F1EA'; this.brillo = false;
     this.onSelect = () => {}; this.onChange = () => {};
     this.targetRot = 0;
     this.drag = null;
@@ -110,7 +115,7 @@ export class Viewer {
     this.#fit();
     this.refresh();
   }
-  setColor(hex) { this.color = hex; this.refresh(); }
+  setColor(hex, hex2 = null, brillo = false) { this.color = hex; this.color2 = hex2 || hex; this.brillo = !!brillo; this.refresh(); }
   setDesigns(list, selectedId) { this.designs = list; this.selectedId = selectedId ?? this.selectedId; this.refresh(); }
   select(id) { this.selectedId = id; this.refresh(); }
   showSide(side) {
@@ -121,7 +126,8 @@ export class Viewer {
   refresh() {
     if (!this.surf) return;
     this.#paint();
-    this.tints.forEach(m => m.color.set(this.color));
+    this.tints.forEach(m => { m.color.set(this.color); if (this.isWrap) { m.roughness = this.brillo ? 0.2 : 0.7; m.metalness = this.brillo ? 0.12 : 0; } });
+    if (this.wrapMat) { this.wrapMat.roughness = this.brillo ? 0.2 : 0.62; this.wrapMat.metalness = this.brillo ? 0.1 : 0; this.wrapMat.needsUpdate = true; }
   }
   snapshot(side, width = 480) {
     const keep = { rot: this.group.rotation.y, sel: this.showSel, ar: this.controls.autoRotate };
@@ -141,7 +147,7 @@ export class Viewer {
   #clear() {
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.map?.dispose(); m.dispose(); }); } });
     this.group.clear();
-    this.surf = null; this.tints = []; this.hit = [];
+    this.surf = null; this.tints = []; this.hit = []; this.wrapMat = null; this.isWrap = false;
   }
   #tintMat(extra = {}) { const m = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.85, side: THREE.DoubleSide, ...extra }); this.tints.push(m); return m; }
   #sheetMat(cv) {
@@ -161,7 +167,7 @@ export class Viewer {
       const ctx = document.createElement('canvas').getContext('2d');
       const mp = def.path(side, nx, ny);
       const inside = new Uint8Array((nx + 1) * (ny + 1));
-      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[idx(i, j)] = ctx.isPointInPath(mp, i, j, 'evenodd') ? 1 : 0;
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[idx(i, j)] = ctx.isPointInPath(mp, i, j) ? 1 : 0;
       const dist = new Float32Array(inside.length).fill(1e3);
       for (let k = 0; k < inside.length; k++) if (!inside[k]) dist[k] = 0;
       for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
@@ -242,13 +248,6 @@ export class Viewer {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 14, 40), new THREE.MeshStandardMaterial({ color: 0xb9bec7, metalness: 0.85, roughness: 0.3 }));
       ring.position.set(0, holeY + 0.2, 0); this.group.add(ring);
     }
-    if (def.kind === 'hood') {
-      const m = this.#tintMat();
-      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 24), m);
-      hood.scale.set(1.1, 1.0, 0.75); hood.position.set(0, def.h / 2 - 0.2, -0.34); this.group.add(hood);
-      const rimM = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.13, 18, 48), m);
-      rimM.scale.set(1.0, 0.8, 0.9); rimM.position.set(0, def.h / 2 - 0.26, 0.04); rimM.rotation.x = 0.35; this.group.add(rimM);
-    }
   }
 
 
@@ -281,7 +280,7 @@ export class Viewer {
   #buildWrap(id) {
     const s = WRAP[id], W = 2048, H = Math.round(W * (s.ratio ?? s.h / s.circ));
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const { tex, mat } = this.#sheetMat(cv); mat.alphaTest = 0; mat.side = id === 'gorra' ? THREE.DoubleSide : THREE.FrontSide;
+    const { tex, mat } = this.#sheetMat(cv); this.wrapMat = mat; this.isWrap = true; mat.alphaTest = 0; mat.side = id === 'gorra' ? THREE.DoubleSide : THREE.FrontSide;
     const frontWin = { x: s.win.x * W, y: s.win.y * H, w: s.win.w * W, h: s.win.h * H };
     const backWin = { ...frontWin, x: (s.win.x + 0.5) * W };
     this.surf = { layout: 'wrap', cv, tex, W, H, sides: { front: { win: frontWin }, back: { win: backWin } } };
@@ -289,8 +288,8 @@ export class Viewer {
     if (id === 'vaso') {
       body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.68, 2.5, 72, 1, true, -Math.PI / 2, TAU), mat);
       const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.68, 40), this.#tintMat()); bottom.rotation.x = Math.PI / 2; bottom.position.y = -1.25;
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 48), new THREE.MeshStandardMaterial({ color: 0x0e1f4d, roughness: 0.5 })); lid.position.y = 1.3;
-      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 12), new THREE.MeshStandardMaterial({ color: 0x3e5c8a, roughness: 0.4 })); straw.position.set(0.12, 1.8, 0); straw.rotation.z = -0.12;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 48), this.#tintMat({ roughness: 0.5 })); lid.position.y = 1.3;
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 12), this.#tintMat({ roughness: 0.4 })); straw.position.set(0.12, 1.8, 0); straw.rotation.z = -0.12;
       this.group.add(bottom, lid, straw);
     } else if (id === 'taza') {
       body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.85, 1.5, 72, 1, true, -Math.PI / 2, TAU), mat);
@@ -331,8 +330,12 @@ export class Viewer {
         ctx.clearRect(0, 0, W, H);
         ctx.save();
         const path = this.def.path(side, W, H);
-        ctx.clip(path, 'evenodd');
-        ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H);
+        ctx.clip(path);
+        if (this.def.kind === 'hood') { // cuerpo en un color; mangas y capucha en otro
+          ctx.fillStyle = this.color2; ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = this.color; ctx.beginPath();
+          [[.38,.235],[.62,.235],[.715,.43],[.715,1],[.285,1],[.285,.43]].forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x * W, y * H)); ctx.closePath(); ctx.fill();
+        } else { ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H); }
         const g = ctx.createRadialGradient(W * 0.5, H * 0.35, H * 0.05, W * 0.5, H * 0.5, H * 0.75);
         g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)');
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -373,7 +376,7 @@ export class Viewer {
     const k = this.def.kind, c = this.color, dark = shade(c, -0.22), darker = shade(c, -0.35);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const neckPath = this.def.path(side, W, H);
-    if (k === 'tee' || k === 'polo' || k === 'sweat' || k === 'hood') { // cuello acanalado
+    if (k === 'tee' || k === 'polo' || k === 'sweat') { // cuello acanalado
       ctx.save(); ctx.lineWidth = k === 'tee' || k === 'polo' ? 26 : 34; ctx.strokeStyle = dark;
       const p0 = (k === 'sweat' || k === 'hood') ? [.40, .04] : [.38, .05];
       const depth = (side === 'front' ? this.def.neck : this.def.neck * 0.32) * H;
@@ -395,7 +398,7 @@ export class Viewer {
         ctx.fillStyle = darker; for (const yy of [.25, .32, .38]) { ctx.beginPath(); ctx.arc(.5 * W + 14, yy * H, 8, 0, TAU); ctx.fill(); }
       } else { ctx.strokeStyle = shade(c, -0.10); ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(.37 * W, .052 * H); ctx.lineTo(.63 * W, .052 * H); ctx.stroke(); }
     }
-    if (k === 'sweat' || k === 'hood') { // puños y cintura acanalados
+    if (k === 'sweat') { // puños y cintura acanalados
       ctx.fillStyle = 'rgba(0,0,0,.13)';
       ctx.fillRect(0, .90 * H, W, H);
       ctx.save(); ctx.beginPath(); ctx.rect(0, .76 * H, .30 * W, .3 * H); ctx.rect(.70 * W, .76 * H, .3 * W, .3 * H); ctx.clip();
@@ -403,11 +406,46 @@ export class Viewer {
       ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 3;
       for (let x = .28; x < .72; x += .02) { ctx.beginPath(); ctx.moveTo(x * W, .90 * H); ctx.lineTo(x * W, .96 * H); ctx.stroke(); }
     }
-    if (k === 'hood' && side === 'front') {
-      ctx.strokeStyle = dark; ctx.lineWidth = 7; ctx.fillStyle = 'rgba(0,0,0,.07)';
-      ctx.beginPath(); ctx.moveTo(.30 * W, .64 * H); ctx.lineTo(.70 * W, .64 * H); ctx.lineTo(.75 * W, .88 * H); ctx.lineTo(.25 * W, .88 * H); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = shade(c, 0.45); ctx.lineWidth = 7;
-      for (const x of [.44, .56]) { ctx.beginPath(); ctx.moveTo(x * W, .16 * H); ctx.lineTo((x + (x < .5 ? -.01 : .01)) * W, .43 * H); ctx.stroke(); ctx.fillStyle = shade(c, 0.45); ctx.fillRect(x * W - 6, .43 * H, 12, 26); }
+    if (k === 'hood') {
+      const X = (v) => v * W, Y = (v) => v * H, c2 = this.color2, d2 = shade(c2, -0.25), dd = shade(c2, -0.5);
+      ctx.save();
+      // pretina y puños acanalados (más oscuros, con rayitas)
+      const rib = (poly, lines) => { ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); poly.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](X(x), Y(y))); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3; lines.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke(); }); };
+      const waist = []; for (let x = .29; x < .715; x += .018) waist.push([[x, .905], [x, .96]]);
+      rib([[.285, .905], [.715, .905], [.715, 1], [.285, 1]], waist);
+      for (const m of [1, -1]) { const Xm = (x) => (m === 1 ? x : 1 - x);
+        const lines = []; for (let i = 0; i <= 8; i++) { const t = i / 8, x = .045 + (.15 - .045) * t, y = .93 + .03 * t; lines.push([[Xm(x), y], [Xm(x + .017), y - .09]]); }
+        rib([[Xm(.045), .93], [Xm(.15), .96], [Xm(.167), .87], [Xm(.062), .84]], lines);
+      }
+      // costuras raglán (del cuello a la axila)
+      ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 4; ctx.setLineDash([14, 8]);
+      for (const m of [1, -1]) { const Xm = (x) => X(m === 1 ? x : 1 - x); ctx.beginPath(); ctx.moveTo(Xm(.38), Y(.235)); ctx.lineTo(Xm(.285), Y(.43)); ctx.stroke(); }
+      ctx.setLineDash([]);
+      if (side === 'front') {
+        // abertura de la capucha: interior oscuro de felpa
+        ctx.beginPath(); ctx.moveTo(X(.362), Y(.245)); ctx.bezierCurveTo(X(.34), Y(.13), X(.41), Y(.062), X(.5), Y(.062)); ctx.bezierCurveTo(X(.59), Y(.062), X(.66), Y(.13), X(.638), Y(.245)); ctx.quadraticCurveTo(X(.5), Y(.30), X(.362), Y(.245)); ctx.closePath();
+        const gr = ctx.createLinearGradient(0, Y(.06), 0, Y(.3)); gr.addColorStop(0, dd); gr.addColorStop(1, shade(c2, -0.38)); ctx.fillStyle = gr; ctx.fill();
+        ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 2;
+        for (let y = .06; y < .3; y += .012) { ctx.beginPath(); ctx.moveTo(X(.3), Y(y)); ctx.lineTo(X(.7), Y(y)); ctx.stroke(); } ctx.restore();
+        // borde de la capucha y la "V" que cae sobre el pecho
+        ctx.strokeStyle = d2; ctx.lineWidth = 9; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(X(.362), Y(.245)); ctx.bezierCurveTo(X(.34), Y(.13), X(.41), Y(.062), X(.5), Y(.062)); ctx.bezierCurveTo(X(.59), Y(.062), X(.66), Y(.13), X(.638), Y(.245)); ctx.stroke();
+        ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(.362), Y(.245)); ctx.quadraticCurveTo(X(.5), Y(.30), X(.638), Y(.245)); ctx.stroke();
+        ctx.fillStyle = 'rgba(0,0,0,.10)'; ctx.beginPath(); ctx.moveTo(X(.34), Y(.255)); ctx.lineTo(X(.5), Y(.345)); ctx.lineTo(X(.66), Y(.255)); ctx.quadraticCurveTo(X(.5), Y(.30), X(.34), Y(.255)); ctx.fill();
+        // cordones
+        ctx.strokeStyle = shade(c2, 0.5); ctx.lineWidth = 6; ctx.fillStyle = shade(c2, 0.5);
+        for (const x of [.455, .545]) { ctx.beginPath(); ctx.moveTo(X(x), Y(.31)); ctx.lineTo(X(x + (x < .5 ? -.008 : .008)), Y(.50)); ctx.stroke(); ctx.fillRect(X(x) - 6, Y(.50), 12, 24); }
+        // bolsillo canguro
+        const col = this.color; ctx.strokeStyle = shade(col, -0.3); ctx.lineWidth = 6; ctx.fillStyle = 'rgba(0,0,0,.06)';
+        ctx.beginPath(); ctx.moveTo(X(.355), Y(.63)); ctx.lineTo(X(.645), Y(.63)); ctx.lineTo(X(.70), Y(.88)); ctx.lineTo(X(.30), Y(.88)); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(.355), Y(.64)); ctx.lineTo(X(.645), Y(.64)); ctx.stroke();
+      } else {
+        // por detrás: la capucha cuelga, con su costura central
+        ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X(.5), Y(.02)); ctx.quadraticCurveTo(X(.505), Y(.13), X(.5), Y(.24)); ctx.stroke();
+        ctx.strokeStyle = shade(c2, -0.2); ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(X(.345), Y(.245)); ctx.quadraticCurveTo(X(.5), Y(.275), X(.655), Y(.245)); ctx.stroke();
+      }
+      ctx.restore();
     }
     if (k === 'key') { ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.stroke(neckPath); }
   }

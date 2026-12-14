@@ -28,7 +28,7 @@ async function arrancar() {
   const { data: ok, error } = await sb.rpc('es_admin');
   if (error || !ok) { await sb.auth.signOut(); mostrarLogin('Esa cuenta no tiene permiso de administrador.'); return; }
   $('#login').hidden = true; $('#app').hidden = false; $('#adm-actions').hidden = false;
-  await cargarPedidos(); await cargarNoticias(); await cargarGaleria(); suscribir();
+  await cargarPedidos(); await cargarNoticias(); await cargarGaleria(); await cargarColores(); suscribir();
 }
 function mostrarLogin(msg) { $('#app').hidden = true; $('#adm-actions').hidden = true; $('#login').hidden = false; const e = $('#login-err'); e.hidden = !msg; if (msg) e.textContent = msg; }
 $('#login-form').addEventListener('submit', async (e) => {
@@ -121,7 +121,7 @@ $('#orders').addEventListener('click', async (e) => {
 });
 
 /* ---------- noticias ---------- */
-$('.adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; document.querySelectorAll('.adm-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#tab-pedidos').hidden = b.dataset.tab !== 'pedidos'; $('#tab-noticias').hidden = b.dataset.tab !== 'noticias'; $('#tab-galeria').hidden = b.dataset.tab !== 'galeria'; });
+$('.adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; document.querySelectorAll('.adm-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#tab-pedidos').hidden = b.dataset.tab !== 'pedidos'; $('#tab-noticias').hidden = b.dataset.tab !== 'noticias'; $('#tab-galeria').hidden = b.dataset.tab !== 'galeria'; $('#tab-colores').hidden = b.dataset.tab !== 'colores'; });
 async function cargarNoticias() {
   const { data } = await sb.from('noticias').select('*').order('created_at', { ascending: false });
   $('#news-list').innerHTML = (data || []).map((n) => `<div class="news-row" data-id="${n.id}"><div><b>${esc(n.titulo)}</b><span class="note">${esc(n.tag)} · ${esc(n.texto)}</span></div><button class="btn ghost sm" type="button" data-del="${n.id}">Quitar</button></div>`).join('') || '<p class="note">Aún no publicaste novedades (se muestran las de config.js).</p>';
@@ -199,6 +199,53 @@ $('#tab-galeria').addEventListener('click', async (e) => {
     }
   }
   toast('Listo ✓'); await cargarGaleria();
+});
+
+/* ---------- colores por producto ---------- */
+const PRODS = { polera: 'Polera', polo: 'Polera con cuello', sudadera: 'Sudadera', canguro: 'Canguro', llavero: 'Llavero', vaso: 'Vaso', taza: 'Taza', gorra: 'Gorra' };
+let colRows = [];
+const sinNombre = (k) => String(k).replace(/[<>]/g, '');
+function colUI() {
+  const canguro = $('#col-prod').value === 'canguro';
+  $('#col-h2-on-wrap').hidden = !canguro;
+  $('#col-h2-wrap').hidden = !(canguro && $('#col-h2-on').checked);
+}
+async function cargarColores() {
+  const { data, error } = await sb.from('colores').select('*').order('producto').order('orden').order('created_at');
+  if (error) { $('#col-list').innerHTML = '<p class="note">Falta ejecutar <b>supabase/etapa3-colores.sql</b> en Supabase (SQL Editor). Detalle: ' + esc(error.message) + '</p>'; return; }
+  colRows = data || [];
+  $('#col-list').innerHTML = Object.entries(PRODS).map(([id, nombre]) => {
+    const rows = colRows.filter((r) => r.producto === id);
+    return `<h3 class="col-h">${esc(nombre)} <small class="note">${rows.length ? '' : '(usa los colores de config.js)'}</small></h3>` + rows.map((r) => `<div class="col-it ${r.visible ? '' : 'off'}" data-id="${esc(r.id)}">
+      <span class="dot" style="background:${r.hex2 ? `linear-gradient(90deg,${esc(r.hex)} 50%,${esc(r.hex2)} 50%)` : esc(r.hex)}"></span>
+      <span class="nm">${esc(r.nombre)}${r.brillo ? ' ✦' : ''}${r.visible ? '' : ' · oculto'}</span>
+      <button class="btn ghost sm" type="button" data-c="toggle">${r.visible ? 'Ocultar' : 'Mostrar'}</button><button class="btn ghost sm" type="button" data-c="borrar">Borrar</button></div>`).join('');
+  }).join('');
+}
+$('#col-prod').addEventListener('change', colUI); $('#col-h2-on').addEventListener('change', colUI); colUI();
+$('#col-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const f = e.currentTarget, fd = new FormData(f), producto = fd.get('producto');
+  const conH2 = producto === 'canguro' && $('#col-h2-on').checked;
+  const orden = colRows.filter((r) => r.producto === producto).length;
+  const { error } = await sb.from('colores').insert({ producto, nombre: sinNombre(fd.get('nombre')).trim().slice(0, 40), hex: String(fd.get('hex')).toUpperCase(), hex2: conH2 ? String(fd.get('hex2')).toUpperCase() : null, brillo: fd.get('brillo') === 'on', orden });
+  if (error) return toast('No se pudo añadir: ' + error.message);
+  f.querySelector('[name=nombre]').value = ''; toast('Color añadido ✓'); await cargarColores();
+});
+$('#col-seed').addEventListener('click', async () => {
+  const producto = $('#col-prod').value, C = window.LOVA || {};
+  const base = (C.coloresPor && C.coloresPor[producto]) || C.colores || [];
+  const ya = new Set(colRows.filter((r) => r.producto === producto).map((r) => r.nombre));
+  const nuevos = base.filter((k) => !ya.has(k.n)).map((k, i) => ({ producto, nombre: k.n, hex: String(k.h).toUpperCase(), hex2: k.h2 ? String(k.h2).toUpperCase() : null, brillo: !!k.brillo, orden: ya.size + i }));
+  if (!nuevos.length) return toast('Ya los tienes todos.');
+  const { error } = await sb.from('colores').insert(nuevos);
+  if (error) return toast('No se pudo cargar: ' + error.message);
+  toast(nuevos.length + ' colores cargados ✓'); await cargarColores();
+});
+$('#col-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-c]'); if (!b) return; const row = colRows.find((r) => r.id === b.closest('.col-it').dataset.id); if (!row) return;
+  if (b.dataset.c === 'toggle') { const { error } = await sb.from('colores').update({ visible: !row.visible }).eq('id', row.id); if (error) return toast('No se pudo cambiar: ' + error.message); }
+  else { if (!confirm(`¿Borrar el color "${row.nombre}"?`)) return; const { error } = await sb.from('colores').delete().eq('id', row.id); if (error) return toast('No se pudo borrar: ' + error.message); }
+  await cargarColores();
 });
 
 arrancar();
