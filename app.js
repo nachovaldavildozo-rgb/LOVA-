@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const bs = (n) => 'Bs ' + Math.round(n).toLocaleString('es-BO');
 const waUrl = (msg) => `https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(msg)}`;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
-const sb = (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+const sb = (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) ? window.supabase.createClient(String(CFG.supabaseUrl).trim().replace(/^(https?:\/\/[^/]+).*$/, '$1'), CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 
 const S = { mode: 'normal', tipo: null, cfg: null, cart: [], viewer: null, steps: [], last: null };
 let toastT;

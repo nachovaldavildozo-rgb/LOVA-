@@ -16,7 +16,7 @@ if (!CFG.supabaseUrl || !CFG.supabaseKey || !window.supabase) { $('#login').hidd
 
 // La sesión vive solo en esta pestaña: al cerrarla, se sale.
 const store = { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) };
-const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storage: store, autoRefreshToken: true } });
+const sb = window.supabase.createClient(String(CFG.supabaseUrl).trim().replace(/^(https?:\/\/[^/]+).*$/, '$1'), CFG.supabaseKey, { auth: { persistSession: true, storage: store, autoRefreshToken: true } });
 
 let filtro = 'todos', pedidos = [], canal = null, nuevos = 0;
 const baseTitle = document.title;
@@ -39,6 +39,7 @@ $('#login-form').addEventListener('submit', async (e) => {
     err.textContent = m.includes('invalid login') ? 'Correo o contraseña incorrectos.'
       : m.includes('not confirmed') ? 'Tu correo aún no está confirmado. En Supabase → Authentication → Users, confirma al usuario (o créalo de nuevo con "Auto Confirm").'
       : (m.includes('api key') || error.status === 401 || error.status === 403) ? 'La clave de Supabase en config.js no es válida. Copia de nuevo la clave anon / publishable.'
+      : m.includes('invalid path') ? 'La supabaseUrl de config.js está mal: debe ser solo https://TU-PROYECTO.supabase.co, sin nada después.'
       : (m.includes('fetch') || m.includes('network')) ? 'No hay conexión con Supabase. Revisa tu internet y la supabaseUrl de config.js.'
       : 'No se pudo entrar: ' + (error.message || 'error desconocido');
     err.hidden = false; return;
