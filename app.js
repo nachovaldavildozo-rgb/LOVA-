@@ -1,5 +1,5 @@
 // LÖVA · lógica de la tienda (sin frameworks, sin compilación). Todo texto del usuario se inserta escapado.
-import { logoSVG, mascotSVG, productSVG, DESIGNS, INKS, svgToUrl, svgAspect, luminance } from './art.js';
+import { logoSVG, medallonSVG, productSVG, DESIGNS, INKS, svgToUrl, svgAspect, luminance } from './art.js';
 import { Viewer } from './viewer.js';
 
 const CFG = window.LOVA;
@@ -71,7 +71,7 @@ async function renderHome() {
   let news = CFG.noticias;
   if (sb) { try { const { data } = await sb.from('noticias').select('tag,titulo,texto').eq('publicado', true).order('created_at', { ascending: false }).limit(6); if (data?.length) news = data; } catch { /* usa las de config */ } }
   $('#news').innerHTML = news.map((n) => `<article><span class="tag">${esc(n.tag)}</span><h3>${esc(n.titulo)}</h3><p>${esc(n.texto)}</p></article>`).join('');
-  $('#season').innerHTML = `<div class="m">${mascotSVG()}</div><div><p class="eyebrow" style="background:var(--orange)">${esc(CFG.temporada.nombre)}</p><h2>Conoce a ${esc(CFG.temporada.mascota)}</h2><p>${esc(CFG.temporada.frase)} Cada temporada llega con una mascota nueva, un video y diseños exclusivos que puedes poner en tu prenda.</p><div class="cta"><a class="btn primary" href="#/personalizar">Diseñar con la colección</a><a class="btn ghost" href="#/contacto">Ver más</a></div></div>`;
+  $('#season').innerHTML = `<div class="m">${medallonSVG()}</div><div><p class="eyebrow">Temporada ${esc(CFG.temporada.nombre)}</p><h2>${esc(CFG.temporada.tema)}</h2><p>${esc(CFG.temporada.frase)} Cada temporada llega con un tema de Sucre, un color nuevo y un video de lanzamiento, y con diseños que puedes poner en tu prenda.</p><div class="cta"><a class="btn primary" href="#/personalizar">Diseñar con la colección</a><a class="btn ghost" href="#/contacto">Ver más</a></div></div>`;
 }
 
 /* ============ elegir tipo / producto ============ */
@@ -128,7 +128,7 @@ function startConfig(id) {
 }
 const curStep = () => S.steps[S.cfg.step];
 function setSide(side) { S.cfg.side = side; S.viewer.showSide(side); $$('#side-seg button').forEach((b) => b.classList.toggle('on', b.dataset.side === side)); if (curStep() === 'Diseño') renderPanel(); }
-const inkFor = () => (luminance(S.cfg.color.h) > 0.55 ? '#121214' : '#FFFFFF');
+const inkFor = () => (luminance(S.cfg.color.h) > 0.55 ? '#0E1F4D' : '#FFFFFF');
 
 function renderDots() {
   $('#dots').innerHTML = S.steps.map((s, i) => `<li class="${i === S.cfg.step ? 'on' : i < S.cfg.step ? 'done' : ''}">${i < S.cfg.step ? '✓ ' : ''}${s}</li>`).join('');
@@ -160,7 +160,7 @@ function renderDesignStep() {
   body.innerHTML = `
     <p class="lab">Poniendo diseños en: <b>${c.side === 'front' ? 'FRENTE' : 'ESPALDA'}</b></p>
     <p class="note" style="margin:-4px 0 10px">Cambia entre Frente y Espalda arriba del visor. Toca un diseño para ponerlo; arrástralo sobre la prenda para moverlo.</p>
-    <div class="gallery">${DESIGNS.map((d) => `<button type="button" class="gal" data-act="lib" data-v="${d.id}" aria-label="Añadir ${esc(d.nombre)}"><img alt="" src="${svgToUrl(d.svg, ink === '#121214' ? '#FFFFFF' : '#FFFFFF')}"><span>${esc(d.nombre)}</span></button>`).join('')}</div>
+    <div class="gallery">${DESIGNS.map((d) => `<button type="button" class="gal" data-act="lib" data-v="${d.id}" aria-label="Añadir ${esc(d.nombre)}"><img alt="" src="${svgToUrl(d.svg, ink === '#0E1F4D' ? '#FFFFFF' : '#FFFFFF')}"><span>${esc(d.nombre)}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn dark sm" data-act="upload">⬆ Añadir diseño propio</button><input type="file" id="up" accept="image/png,image/jpeg,image/webp" hidden></div>
     <p class="note" style="margin:8px 0 0">PNG, JPG o WEBP. Verás cómo queda en tiempo real. Tu imagen es privada.</p>
     ${c.designs.length ? `<p class="lab">En tu prenda</p><div class="mine">${c.designs.map((d, i) => `<button type="button" class="chip" data-act="pick" data-v="${d.id}" aria-pressed="${d.id === c.selId}"><img alt="" src="${d.thumb}">${esc(d.nombre)} · ${d.side === 'front' ? 'frente' : 'espalda'}</button>`).join('')}</div>` : ''}
@@ -200,7 +200,7 @@ function updateAddBtn() { const b = $('[data-act="add"]'); if (b) b.disabled = q
 function renderAdded() {
   $('#dots').innerHTML = S.steps.map((s) => `<li class="done">✓ ${s}</li>`).join('');
   $('#panel-body').innerHTML = `<div class="quote center"><div style="width:130px;margin:0 auto" id="ok-m"></div><h3 style="margin:10px 0 6px">¡Añadido al carrito!</h3><p class="note">Puedes seguir diseñando otra prenda o ir a pagar.</p></div>`;
-  $('#ok-m').innerHTML = mascotSVG();
+  $('#ok-m').innerHTML = medallonSVG();
   $('#panel-foot').innerHTML = `<a class="btn ghost" href="#/${S.mode === 'grande' ? 'pedido-grande' : 'personalizar'}">Hacer otra</a><a class="btn primary" href="#/carrito">Ir al carrito</a>`;
 }
 
@@ -274,7 +274,7 @@ const itemTotal = (i) => lineTotal(i.unit, i.qty);
 const cartTotal = () => S.cart.reduce((a, i) => a + itemTotal(i), 0);
 function renderCart() {
   const list = $('#cart-list'), sum = $('#cart-sum');
-  if (!S.cart.length) { list.innerHTML = `<div class="empty"><div class="mascot-s">${mascotSVG()}</div><h3>Tu carrito está vacío</h3><p class="note">Diseña algo increíble y aparecerá aquí.</p><a class="btn primary" href="#/personalizar">Personalizar mi prenda</a></div>`; sum.hidden = true; return; }
+  if (!S.cart.length) { list.innerHTML = `<div class="empty"><div class="mascot-s">${medallonSVG()}</div><h3>Tu carrito está vacío</h3><p class="note">Diseña algo increíble y aparecerá aquí.</p><a class="btn primary" href="#/personalizar">Personalizar mi prenda</a></div>`; sum.hidden = true; return; }
   sum.hidden = false;
   list.innerHTML = S.cart.map((i) => {
     const single = Object.keys(i.tallas).length === 1;
@@ -370,14 +370,14 @@ function finish({ code, total, offline, nombre, tel, notas }) {
   $('#done-code').textContent = code;
   $('#done-text').textContent = offline ? 'Envíanos tu pedido y el comprobante por WhatsApp para confirmarlo.' : 'Recibimos tu pedido y tu comprobante. Te confirmamos por WhatsApp apenas lo revisemos. Guarda tu código.';
   $('#done-wa').href = waUrl(msg);
-  $('#done-mascot').innerHTML = mascotSVG();
+  $('#done-mascot').innerHTML = medallonSVG();
   S.cart = []; updateCartBadge();
   location.hash = '#/gracias';
 }
 
 /* ============ arranque ============ */
 $('#brand').innerHTML = logoSVG(); $('#foot-logo').innerHTML = logoSVG();
-$('#hero-mascot').innerHTML = mascotSVG();
+$('#hero-medal').insertAdjacentHTML('afterbegin', medallonSVG());
 $$('[data-wa]').forEach((a) => (a.href = waUrl(a.dataset.wa)));
 $('#wa-float').href = waUrl('Hola LÖVA, quisiera hacer una consulta.');
 window.addEventListener('beforeunload', (e) => { if (S.cart.length) { e.preventDefault(); e.returnValue = ''; } });

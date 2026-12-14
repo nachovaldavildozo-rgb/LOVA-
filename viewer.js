@@ -68,9 +68,9 @@ export class Viewer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
     this.camera.position.set(0, 0, 9);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xf0e8da, 2.1));
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xe6ebf5, 2.1));
     const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(3, 5, 6); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffe9d6, 0.7); rim.position.set(-5, 2, -5); this.scene.add(rim);
+    const rim = new THREE.DirectionalLight(0xe6eeff, 0.7); rim.position.set(-5, 2, -5); this.scene.add(rim);
     const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(-4, -2, 5); this.scene.add(fill);
 
     this.group = new THREE.Group(); this.scene.add(this.group);
@@ -128,7 +128,7 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
     const src = this.renderer.domElement, ratio = src.height / src.width;
     const cv = document.createElement('canvas'); cv.width = width; cv.height = Math.round(width * ratio);
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#F3EEE5'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#F4F1EA'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.drawImage(src, 0, 0, cv.width, cv.height);
     this.group.rotation.y = keep.rot; this.showSel = keep.sel; this.#paint();
     return cv.toDataURL('image/jpeg', 0.82);
@@ -230,8 +230,8 @@ export class Viewer {
     if (id === 'vaso') {
       body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.68, 2.5, 72, 1, true, -Math.PI / 2, TAU), mat);
       const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.68, 40), this.#tintMat()); bottom.rotation.x = Math.PI / 2; bottom.position.y = -1.25;
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 48), new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.5 })); lid.position.y = 1.3;
-      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 12), new THREE.MeshStandardMaterial({ color: 0xff5b2e, roughness: 0.4 })); straw.position.set(0.12, 1.8, 0); straw.rotation.z = -0.12;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 48), new THREE.MeshStandardMaterial({ color: 0x0e1f4d, roughness: 0.5 })); lid.position.y = 1.3;
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 12), new THREE.MeshStandardMaterial({ color: 0x3e5c8a, roughness: 0.4 })); straw.position.set(0.12, 1.8, 0); straw.rotation.z = -0.12;
       this.group.add(bottom, lid, straw);
     } else if (id === 'taza') {
       body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.85, 1.5, 72, 1, true, -Math.PI / 2, TAU), mat);
@@ -360,8 +360,8 @@ export class Viewer {
       ctx.translate(win.x + d.x * win.w, win.y + d.y * win.h); ctx.rotate(d.rot * Math.PI / 180);
       ctx.drawImage(d.img, -dw / 2, -dh / 2, dw, dh);
       if (this.showSel && d.id === this.selectedId) {
-        ctx.setLineDash([14, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#FF5B2E'; ctx.strokeRect(-dw / 2 - 8, -dh / 2 - 8, dw + 16, dh + 16);
-        ctx.setLineDash([]); ctx.fillStyle = '#FF5B2E';
+        ctx.setLineDash([14, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#3E5C8A'; ctx.strokeRect(-dw / 2 - 8, -dh / 2 - 8, dw + 16, dh + 16);
+        ctx.setLineDash([]); ctx.fillStyle = '#3E5C8A';
         for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.arc(sx * (dw / 2 + 8), sy * (dh / 2 + 8), 9, 0, TAU); ctx.fill(); }
       }
       ctx.restore();
