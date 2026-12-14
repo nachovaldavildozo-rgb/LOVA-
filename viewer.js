@@ -1,7 +1,6 @@
 // Visor 3D de LÖVA (three.js). Prendas hechas con dos telas infladas (frente y espalda), vasos/tazas/gorra con geometría propia.
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 const TAU = Math.PI * 2;
 const shade = (hex, f) => { // f>0 aclara, f<0 oscurece
@@ -60,7 +59,8 @@ const MODELS = {
     winF: { x: 0.012, y: 0.046, w: 0.482, h: 0.555 }, winB: { x: 0.506, y: 0.038, w: 0.482, h: 0.581 } }
 };
 const _glb = {};
-const loadGlb = (url) => (_glb[url] ||= new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no)));
+// el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
+const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
 export const STYLE_KEY = { 'Básico': 'basico', 'Oversize': 'oversize', 'Crop top': 'crop' };
 
 export class Viewer {
