@@ -22,6 +22,31 @@ window.LOVA = {
     qr: 'img/qr-pago.png'           // ← sube tu QR aquí (img/qr-pago.png)
   },
 
+    // Colores que tienen en stock (nombre + hex). Quita o agrega líneas.
+  // Colores propios de cada producto (opcional). Lo que no aparezca aquí usa la lista "colores" de arriba.
+  // h2 = color de mangas y capucha (solo canguro) · brillo: true = acabado brillante.
+  // Desde el administrador (pestaña Colores) puedes cambiarlos sin tocar este archivo.
+  coloresPor: {
+    canguro: [
+      { n: 'Negro',         h: '#16161A' },
+      { n: 'Hueso',         h: '#F4F1EA' },
+      { n: 'Marino',        h: '#0E1F4D' },
+      { n: 'Vino y gris',   h: '#6B1F2E', h2: '#B9BBC0' },
+      { n: 'Negro y gris',  h: '#16161A', h2: '#B9BBC0' },
+      { n: 'Marino y hueso', h: '#0E1F4D', h2: '#F4F1EA' }
+    ],
+    vaso: [
+      { n: 'Negro mate',    h: '#1B1B1D' },
+      { n: 'Blanco',        h: '#F5F5F2' },
+      { n: 'Rosa pastel',   h: '#F2C4CE' },
+      { n: 'Azul acero brillante', h: '#3E5C8A', brillo: true }
+    ],
+    taza: [
+      { n: 'Blanco brillante', h: '#FAFAF8', brillo: true },
+      { n: 'Negro brillante',  h: '#17171A', brillo: true },
+      { n: 'Azul acero',       h: '#3E5C8A' }
+    ]
+  },
   // Colores que tienen en stock (nombre + hex). Quita o agrega líneas.
   colores: [
     { n: 'Rojo Italia',      h: '#B80F14' },
