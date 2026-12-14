@@ -60,6 +60,8 @@ const MODELS = {
 };
 MODELS.basico = { url: './models/basica.glb', scale: 4.4, cy: 1.30, byUV: true, rot180: true, dims: { w: 3.0, h: 2.9 },
   winF: { x: 0.013, y: 0.295, w: 0.471, h: 0.603 }, winB: { x: 0.549, y: 0.309, w: 0.438, h: 0.626 } };
+MODELS.canguro = { url: './models/canguro.glb', scale: 3.7, cy: 1.29, decal: true, dims: { w: 4.1, h: 3.0 },
+  win: { x0: -0.24, x1: 0.24, y0: 0.95, y1: 1.50 } };
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
@@ -120,7 +122,7 @@ export class Viewer {
     this.#clear();
     const tok = this.token = (this.token || 0) + 1;
     if (MODELS[key]) {
-      this.#buildFlat('basico'); // mientras carga el modelo se ve la prenda básica
+      this.#buildFlat(GARMENTS[key] ? key : 'basico'); // mientras carga el modelo se ve la prenda básica
       loadGlb(MODELS[key].url).then((gltf) => { if (tok !== this.token) return; this.#clear(); this.#buildModel(key, gltf); this.#fit(); this.refresh(); }).catch(() => { if (tok !== this.token) return; this.#clear(); this.#buildFlat(key); this.#fit(); this.refresh(); });
     } else if (GARMENTS[key]) this.#buildFlat(key);
     else if (WRAP[id]) this.#buildWrap(id);
@@ -140,6 +142,7 @@ export class Viewer {
   refresh() {
     if (!this.surf) return;
     this.#paint();
+    if (this.partMats) { this.partMats.Hoodie_Part1.color.set(this.color); this.partMats.Hoodie_Part2.color.set(this.color2); }
     this.tints.forEach(m => { m.color.set(this.color); if (this.isWrap) { m.roughness = this.brillo ? 0.2 : 0.7; m.metalness = this.brillo ? 0.12 : 0; } });
     if (this.wrapMat) { this.wrapMat.roughness = this.brillo ? 0.2 : 0.62; this.wrapMat.metalness = this.brillo ? 0.1 : 0; this.wrapMat.needsUpdate = true; }
   }
@@ -161,7 +164,7 @@ export class Viewer {
   #clear() {
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.map?.dispose(); m.dispose(); }); } });
     this.group.clear();
-    this.surf = null; this.tints = []; this.hit = []; this.wrapMat = null; this.isWrap = false;
+    this.surf = null; this.tints = []; this.hit = []; this.wrapMat = null; this.isWrap = false; this.partMats = null;
   }
   #tintMat(extra = {}) { const m = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.85, side: THREE.DoubleSide, ...extra }); this.tints.push(m); return m; }
   #sheetMat(cv) {
@@ -293,7 +296,64 @@ export class Viewer {
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), m); tag.position.set(0, y, z); this.group.add(tag);
   }
 
+  #buildDecalModel(key, gltf) {
+    const M = MODELS[key], win = M.win, ww = win.x1 - win.x0, wh = win.y1 - win.y0;
+    const W = 1024, H = Math.round(1024 * wh / ww);
+    const bump = Viewer.knitBump().clone(); bump.repeat.set(1, 1); bump.needsUpdate = true;
+    const mk = () => { const m = new THREE.MeshPhysicalMaterial({ color: this.color, bumpMap: bump, bumpScale: 0.5, roughness: 0.95, sheen: 0.4, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x777777), side: THREE.DoubleSide }); return m; };
+    this.partMats = { Hoodie_Part1: mk(), Hoodie_Part2: mk() };
+    const root = gltf.scene.clone(true);
+    root.scale.setScalar(M.scale); root.position.set(0, -M.cy * M.scale, 0);
+    const sides = {};
+    for (const side of ['front', 'back']) {
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 4;
+      sides[side] = { cv, tex, win: { x: 0, y: 0, w: W, h: H }, pos: [], uv: [], nor: [] };
+    }
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = this.partMats[o.name] || this.partMats.Hoodie_Part1; this.hit.push(o);
+      const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, idx = g.index;
+      if (o.name === 'Hoodie_Part2' && idx) { // el bolsillo viene con las mangas: lo pasamos al color del cuerpo
+        const rest = [], pocket = [];
+        for (let t = 0; t < idx.count / 3; t++) {
+          const a = idx.getX(t * 3), b = idx.getX(t * 3 + 1), c = idx.getX(t * 3 + 2);
+          const cx = (P.getX(a) + P.getX(b) + P.getX(c)) / 3, cy = (P.getY(a) + P.getY(b) + P.getY(c)) / 3, cz = (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3;
+          (Math.abs(cx) < 0.235 && cy < 1.25 && cz > 0.02 ? pocket : rest).push(a, b, c);
+        }
+        g.setIndex(rest);
+        const pg = new THREE.BufferGeometry(); pg.setAttribute('position', P); pg.setAttribute('normal', N); if (g.attributes.uv) pg.setAttribute('uv', g.attributes.uv); pg.setIndex(pocket);
+        const pm = new THREE.Mesh(pg, this.partMats.Hoodie_Part1); o.parent.add(pm); this.hit.push(pm);
+      }
+      const T = idx ? idx.count / 3 : P.count / 3;
+      for (let t = 0; t < T; t++) {
+        const i = [0, 1, 2].map(k => idx ? idx.getX(t * 3 + k) : t * 3 + k);
+        const cx = (P.getX(i[0]) + P.getX(i[1]) + P.getX(i[2])) / 3, cy = (P.getY(i[0]) + P.getY(i[1]) + P.getY(i[2])) / 3;
+        if (cx < win.x0 - 0.02 || cx > win.x1 + 0.02 || cy < win.y0 - 0.02 || cy > win.y1 + 0.02) continue;
+        const nz = (N.getZ(i[0]) + N.getZ(i[1]) + N.getZ(i[2])) / 3;
+        const side = nz > 0.25 ? 'front' : nz < -0.25 ? 'back' : null; if (!side) continue;
+        const S = sides[side];
+        for (const k of i) {
+          const x = P.getX(k), y = P.getY(k), z = P.getZ(k), off = 0.0022;
+          S.pos.push(x + N.getX(k) * off, y + N.getY(k) * off, z + N.getZ(k) * off);
+          S.uv.push(side === 'front' ? (x - win.x0) / ww : (win.x1 - x) / ww, 1 - (y - win.y0) / wh);
+        }
+      }
+    });
+    for (const side of ['front', 'back']) {
+      const S = sides[side], g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(S.uv, 2)); g.computeVertexNormals();
+      const m = new THREE.MeshStandardMaterial({ map: S.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.9, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; root.add(mesh);
+    }
+    this.group.add(root); this.root = root; this.tints = [];
+    this.def = { kind: 'model', ...M.dims }; this.key = key;
+    this.surf = { layout: 'decal', root, W, H, sides, win, ww, wh };
+  }
+
   #buildModel(key, gltf) {
+    if (MODELS[key].decal) return this.#buildDecalModel(key, gltf);
     const M = MODELS[key], W = 2048, H = 2048;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
@@ -360,7 +420,7 @@ export class Viewer {
   }
 
   #fit() {
-    const dims = this.def && (this.surf?.layout === 'flat' || this.surf?.layout === 'atlas') ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
+    const dims = this.def && (this.surf?.layout === 'flat' || this.surf?.layout === 'atlas' || this.surf?.layout === 'decal') ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
     const fov = this.camera.fov * Math.PI / 180, asp = this.camera.aspect || 1;
     const d = Math.max(dims.h / (2 * Math.tan(fov / 2)), dims.w / (2 * Math.tan(fov / 2) * asp)) * 1.12 + 0.6;
     this.dist = d;
@@ -392,6 +452,11 @@ export class Viewer {
         this.#drawDesigns(ctx, side, s.win);
         ctx.restore();
         s.tex.needsUpdate = true;
+      }
+    } else if (S.layout === 'decal') {
+      for (const side of ['front', 'back']) {
+        const sd = S.sides[side], ctx = sd.cv.getContext('2d');
+        ctx.clearRect(0, 0, S.W, S.H); this.#drawDesigns(ctx, side, sd.win); sd.tex.needsUpdate = true;
       }
     } else if (S.layout === 'atlas') {
       const { cv, W, H } = S, ctx = cv.getContext('2d');
@@ -532,8 +597,15 @@ export class Viewer {
     return this.raycaster.intersectObjects(this.hit, false)[0] || null;
   }
   #where(hit) { // → { side, lx, ly } con coordenadas normalizadas dentro de la ventana de impresión
-    const S = this.surf; if (!hit || !hit.uv) return null;
+    const S = this.surf; if (!hit || (!hit.uv && S.layout !== 'decal')) return null;
     if (S.layout === 'flat') return { side: hit.object.userData.side, lx: hit.uv.x, ly: 1 - hit.uv.y };
+    if (S.layout === 'decal') {
+      const p = S.root.worldToLocal(hit.point.clone()), nz = hit.face ? hit.face.normal.z : 0;
+      const side = nz >= 0 ? 'front' : 'back';
+      const lx = side === 'front' ? (p.x - S.win.x0) / S.ww : (S.win.x1 - p.x) / S.ww, ly = 1 - (p.y - S.win.y0) / S.wh;
+      if (lx < -0.15 || lx > 1.15 || ly < -0.15 || ly > 1.15) return null;
+      return { side, lx, ly };
+    }
     if (S.layout === 'atlas') {
       let side = hit.object.userData.side;
       const px = hit.uv.x * S.W, py = hit.uv.y * S.H;
