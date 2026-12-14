@@ -6,32 +6,45 @@
 window.LOVA = {
   marca: 'LÖVA',
   // WhatsApp: código de país + número, sin + ni espacios (Bolivia = 591)
-  whatsapp: '59100000000',          // ← CAMBIAR por el número real de LÖVA
+  whatsapp: '59177111663',          // ← CAMBIAR por el número real de LÖVA
 
   // Supabase (clave pública "anon" / "publishable"). Si lo dejas vacío,
   // la página funciona igual y manda los pedidos solo por WhatsApp.
-  supabaseUrl: '',                  // ← https://xxxx.supabase.co
-  supabaseKey: '',                  // ← clave anon pública
+  supabaseUrl: 'https://paklgykdngfnucxeafbv.supabase.co/rest/v1/',                  // ← https://xxxx.supabase.co
+  supabaseKey: 'sb_publishable_EOTdKxYSAqmJoWjDJP-Y4w_P4NL7yEt',                  // ← clave anon pública
 
   // Datos de pago que ve el cliente
   pago: {
-    banco: 'Banco Unión',           // ← CAMBIAR
-    titular: 'Nombre del titular',  // ← CAMBIAR
-    cuenta: '000-0000000',          // ← CAMBIAR
+    banco: 'Banco Económico',           // ← CAMBIAR
+    titular: 'Ignacio Portillo',  // ← CAMBIAR
+    cuenta: '5111417788',          // ← CAMBIAR
     tipo: 'Caja de ahorros',
     qr: 'img/qr-pago.png'           // ← sube tu QR aquí (img/qr-pago.png)
   },
 
   // Colores que tienen en stock (nombre + hex). Quita o agrega líneas.
   colores: [
-    { n: 'Blanco',   h: '#F4F1EA' },
-    { n: 'Negro',    h: '#16161A' },
-    { n: 'Gris',     h: '#8D8F94' },
-    { n: 'Beige',    h: '#D9C8A9' },
-    { n: 'Rojo',     h: '#B3262E' },
-    { n: 'Azul',     h: '#25408F' },
-    { n: 'Verde',    h: '#2F5D45' },
-    { n: 'Naranja',  h: '#E8651F' }
+    { n: 'Rojo Italia',      h: '#B80F14' },
+    { n: 'Vino',     h: '#5B1422' },
+    { n: 'Aceituna', h: '#4D5324' },
+    { n: 'Blanco',      h: '#F7F8FA' },
+    { n: 'Verde Pino', h: '#0B3529' },
+    { n: 'Grafito',      h: '#323437' },
+    { n: 'Azul Marino', h: '#122036' },
+    { n: 'Marengo',    h: '#3B3835' },
+    { n: 'Negro',    h: '#0D0D0D' },
+    { n: 'Blanco Melange',    h: '#C8CBCE' },
+    { n: 'Verde Militar',    h: '#3C4128' },
+    { n: 'Azul Acero',    h: '#4A5D70' },
+    { n: 'Índigo Graff',    h: '#465B73' },
+    { n: 'Melange',    h: '#C2C5C8' },
+    { n: 'Jean Jaspe',    h: '#3B4B6B' },
+    { n: 'Ocean Graff',    h: '#374656' },
+    { n: 'Bronce',    h: '#845828' },
+    { n: 'Arena',    h: '#B8986B' },
+    { n: 'Verde Menta',    h: '#508986' },
+    { n: 'Arena Graff',    h: '#B4A596' },
+    { n: 'Cereza Graff',    h: '#732A43' }
   ],
 
   tallas: ['S', 'M', 'L', 'XL'],
