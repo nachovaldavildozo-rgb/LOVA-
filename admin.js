@@ -100,7 +100,8 @@ async function pintarPedidos() {
       <div class="thumbs">${link(p.comprobante_path, 'Comprobante de pago', /\.(jpg|png)$/.test(p.comprobante_path))}</div>
       <div class="o-actions"><label style="margin:0">Estado <select data-act="estado">${ESTADOS.map((e) => `<option value="${e}" ${e === p.estado ? 'selected' : ''}>${NOMBRE[e]}</option>`).join('')}</select></label>
       <a class="btn ghost" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp al cliente</a>
-      ${['entregado', 'cancelado'].includes(p.estado) ? '<button class="btn ghost" type="button" data-act="borrar-archivos">Borrar sus archivos</button>' : ''}</div></article>`;
+      ${['entregado', 'cancelado'].includes(p.estado) ? '<button class="btn ghost" type="button" data-act="borrar-archivos">Borrar sus archivos</button>' : ''}
+      <button class="btn ghost danger" type="button" data-act="eliminar">Eliminar pedido</button></div></article>`;
   }).join('');
 }
 $('#orders').addEventListener('change', async (e) => {
@@ -111,6 +112,18 @@ $('#orders').addEventListener('change', async (e) => {
   toast('Estado actualizado ✓'); await cargarPedidos();
 });
 $('#orders').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-act="eliminar"]');
+  if (del) {
+    const p = pedidos.find((x) => x.id === del.closest('.order').dataset.id); if (!p) return;
+    if (!confirm(`¿Eliminar para siempre el pedido ${p.codigo} de ${p.nombre}? Se borran también sus imágenes y el comprobante. No se puede deshacer.`)) return;
+    del.disabled = true;
+    const { data: lst } = await sb.storage.from('pedidos').list(p.id, { limit: 200 });
+    const rutas = (lst || []).map((f) => `${p.id}/${f.name}`);
+    if (rutas.length) await sb.storage.from('pedidos').remove(rutas);
+    const { error } = await sb.from('pedidos').delete().eq('id', p.id);
+    if (error) { del.disabled = false; return toast('No se pudo eliminar: ' + error.message); }
+    toast('Pedido eliminado ✓'); await cargarPedidos(); return;
+  }
   const b = e.target.closest('[data-act="borrar-archivos"]'); if (!b) return;
   const p = pedidos.find((x) => x.id === b.closest('.order').dataset.id); if (!p) return;
   if (!confirm('¿Borrar para siempre las imágenes y el comprobante de este pedido? (Recomendado cuando ya se entregó, por la privacidad del cliente.)')) return;
@@ -124,15 +137,47 @@ $('#orders').addEventListener('click', async (e) => {
 $('.adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; document.querySelectorAll('.adm-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#tab-pedidos').hidden = b.dataset.tab !== 'pedidos'; $('#tab-noticias').hidden = b.dataset.tab !== 'noticias'; $('#tab-galeria').hidden = b.dataset.tab !== 'galeria'; $('#tab-colores').hidden = b.dataset.tab !== 'colores'; });
 async function cargarNoticias() {
   const { data } = await sb.from('noticias').select('*').order('created_at', { ascending: false });
-  $('#news-list').innerHTML = (data || []).map((n) => `<div class="news-row" data-id="${n.id}"><div><b>${esc(n.titulo)}</b><span class="note">${esc(n.tag)} · ${esc(n.texto)}</span></div><button class="btn ghost sm" type="button" data-del="${n.id}">Quitar</button></div>`).join('') || '<p class="note">Aún no publicaste novedades (se muestran las de config.js).</p>';
+  $('#news-list').innerHTML = (data || []).map((n) => `<div class="news-row" data-id="${n.id}">${n.imagen ? `<img class="th" alt="" src="${esc(sb.storage.from('novedades').getPublicUrl(n.imagen).data.publicUrl)}">` : ''}<div><b>${esc(n.titulo)}</b><span class="note">${esc(n.tag)} · ${esc(n.texto)}</span></div><button class="btn ghost sm" type="button" data-del="${n.id}">Quitar</button></div>`).join('') || '<p class="note">Aún no publicaste novedades (se muestran las de config.js).</p>';
+}
+// La foto se vuelve a dibujar en el navegador (borra metadatos y código escondido) y se guarda como JPG de hasta 1200 px.
+async function aJpg(file, max = 1200) {
+  if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Formato no permitido. Usa PNG, JPG o WEBP.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('La imagen pesa más de 12 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) throw new Error('Imagen vacía.');
+    const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d'); x.fillStyle = '#F4F1EA'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+    let blob = null; for (const q of [0.88, 0.78, 0.66]) { blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', q)); if (blob && blob.size <= 1.9 * 1024 * 1024) break; }
+    if (!blob || blob.size > 2 * 1024 * 1024) throw new Error('La imagen sigue pesando más de 2 MB.');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
 }
 $('#news-form').addEventListener('submit', async (e) => {
-  e.preventDefault(); const fd = new FormData(e.currentTarget);
-  const { error } = await sb.from('noticias').insert({ tag: fd.get('tag'), titulo: fd.get('titulo'), texto: fd.get('texto') });
-  if (error) return toast('No se pudo publicar: ' + error.message);
-  e.currentTarget.reset(); toast('Publicado ✓'); cargarNoticias();
+  e.preventDefault(); const form = e.currentTarget, fd = new FormData(form), btn = form.querySelector('button[type=submit]');
+  const row = { tag: fd.get('tag'), titulo: fd.get('titulo'), texto: fd.get('texto') }, f = fd.get('foto'); let ruta = null;
+  btn.disabled = true; btn.textContent = 'Publicando…';
+  try {
+    if (f && f.size) {
+      const blob = await aJpg(f); ruta = crypto.randomUUID() + '.jpg';
+      const up = await sb.storage.from('novedades').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) throw new Error(/bucket/i.test(up.error.message) ? 'Falta ejecutar supabase/etapa4-novedades.sql en Supabase (SQL Editor).' : up.error.message);
+      row.imagen = ruta;
+    }
+    const { error } = await sb.from('noticias').insert(row);
+    if (error) { if (ruta) await sb.storage.from('novedades').remove([ruta]); throw new Error(/imagen/i.test(error.message) ? 'Falta ejecutar supabase/etapa4-novedades.sql en Supabase (SQL Editor).' : error.message); }
+    form.reset(); toast('Publicado ✓'); cargarNoticias();
+  } catch (err) { toast('No se pudo publicar: ' + err.message); }
+  btn.disabled = false; btn.textContent = 'Publicar';
 });
-$('#news-list').addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('¿Quitar esta noticia de la portada?')) return; const { error } = await sb.from('noticias').delete().eq('id', b.dataset.del); if (error) return toast('No se pudo quitar.'); cargarNoticias(); });
+$('#news-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('¿Quitar esta noticia de la portada?')) return;
+  const { data: n } = await sb.from('noticias').select('imagen').eq('id', b.dataset.del).maybeSingle();
+  const { error } = await sb.from('noticias').delete().eq('id', b.dataset.del); if (error) return toast('No se pudo quitar.');
+  if (n && n.imagen) await sb.storage.from('novedades').remove([n.imagen]);
+  cargarNoticias();
+});
 
 /* ---------- galería de diseños ---------- */
 let galRows = [];

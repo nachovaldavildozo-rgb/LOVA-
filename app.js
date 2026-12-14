@@ -92,9 +92,14 @@ function route() {
 async function renderHome() {
   $('#temp-nombre').textContent = CFG.temporada.nombre;
   let news = CFG.noticias;
-  if (sb) { try { const { data, error } = await sb.from('noticias').select('tag,titulo,texto').eq('publicado', true).order('created_at', { ascending: false }).limit(6); if (!error && data) news = data; } catch { /* usa las de config */ } }
+  if (sb) { try {
+    let r = await sb.from('noticias').select('tag,titulo,texto,imagen').eq('publicado', true).order('created_at', { ascending: false }).limit(6);
+    if (r.error) r = await sb.from('noticias').select('tag,titulo,texto').eq('publicado', true).order('created_at', { ascending: false }).limit(6); // aún sin la etapa 4
+    if (!r.error && r.data) news = r.data;
+  } catch { /* usa las de config */ } }
   const head = $('#news').previousElementSibling; $('#news').hidden = !news.length; if (head) head.hidden = !news.length;
-  $('#news').innerHTML = news.map((n) => `<article><span class="tag">${esc(n.tag)}</span><h3>${esc(n.titulo)}</h3><p>${esc(n.texto)}</p></article>`).join('');
+  const nimg = (n) => (n.imagen && sb) ? `<img class="n-img" loading="lazy" decoding="async" alt="${esc(n.titulo)}" src="${esc(sb.storage.from('novedades').getPublicUrl(n.imagen).data.publicUrl)}">` : '';
+  $('#news').innerHTML = news.map((n) => `<article>${nimg(n)}<span class="tag">${esc(n.tag)}</span><h3>${esc(n.titulo)}</h3><p>${esc(n.texto)}</p></article>`).join('');
   $('#season').innerHTML = `<div class="m">${arcoSVG()}</div><div><p class="eyebrow">Temporada ${esc(CFG.temporada.nombre)}</p><h2>${esc(CFG.temporada.tema)}</h2><p>${esc(CFG.temporada.frase)} Cada temporada llega con un tema de Sucre, un color nuevo y un video de lanzamiento, y con diseños que puedes poner en tu prenda.</p><div class="cta"><a class="btn primary" href="#/personalizar">Diseñar con la colección</a><a class="btn ghost" href="#/contacto">Ver más</a></div></div>`;
 }
 
@@ -294,6 +299,23 @@ $('#panel').addEventListener('input', (e) => {
   else if (el.dataset.act === 'tin') { c.tallas[el.dataset.v] = Math.min(999, Math.max(0, parseInt(el.value, 10) || 0)); renderQuote(); }
 });
 $('#side-seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && S.cfg) setSide(b.dataset.side); });
+$('#share-btn').addEventListener('click', async () => {
+  const V = S.viewer; if (!V || !S.cfg) return; const btn = $('#share-btn'), txt = btn.textContent; btn.disabled = true; btn.textContent = 'Preparando…';
+  try {
+    const load = (u) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+    const [a, b] = await Promise.all([load(V.snapshot('front', 700)), load(V.snapshot('back', 700))]);
+    const W = 1400, pad = 40, top = 40, hh = a.height, bar = 120, cv = document.createElement('canvas'); cv.width = W; cv.height = top + hh + bar;
+    const x = cv.getContext('2d'); x.fillStyle = '#F4F1EA'; x.fillRect(0, 0, cv.width, cv.height);
+    x.drawImage(a, 0, top); x.drawImage(b, 700, top);
+    x.fillStyle = '#0E1F4D'; x.textAlign = 'center'; x.font = '700 34px "Bodoni Moda", Georgia, serif'; x.fillText('Diseñé mi ' + S.cfg.p.nombre.toLowerCase() + ' en LÖVA', W / 2, top + hh + 56);
+    x.fillStyle = '#3E5C8A'; x.font = '500 26px Manrope, Arial, sans-serif'; x.fillText('@lova_oficial.bo · Sucre, Bolivia', W / 2, top + hh + 96);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.9)), file = new File([blob], 'mi-diseno-lova.jpg', { type: 'image/jpeg' });
+    const data = { files: [file], title: 'Mi diseño en LÖVA', text: 'Mira el diseño que armé en LÖVA 👕 ' + location.origin };
+    if (navigator.canShare && navigator.canShare(data)) await navigator.share(data);
+    else { const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = 'mi-diseno-lova.jpg'; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  } catch (e) { /* el usuario canceló el menú de compartir */ }
+  btn.disabled = false; btn.textContent = txt;
+});
 $('#cfg-back').addEventListener('click', () => { location.hash = `#/${S.mode === 'grande' ? 'pedido-grande' : 'personalizar'}/${S.cfg?.p.tipo || ''}`; });
 
 function addToCart() {
