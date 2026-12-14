@@ -10,7 +10,7 @@ window.LOVA = {
 
   // Supabase (clave pública "anon" / "publishable"). Si lo dejas vacío,
   // la página funciona igual y manda los pedidos solo por WhatsApp.
-  supabaseUrl: 'https://paklgykdngfnucxeafbv.supabase.co/rest/v1/',                  // ← https://xxxx.supabase.co
+  supabaseUrl: 'https://paklgykdngfnucxeafbv.supabase.co',                  // ← https://xxxx.supabase.co
   supabaseKey: 'sb_publishable_EOTdKxYSAqmJoWjDJP-Y4w_P4NL7yEt',                  // ← clave anon pública
 
   // Datos de pago que ve el cliente
