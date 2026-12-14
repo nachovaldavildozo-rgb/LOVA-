@@ -12,23 +12,26 @@ const shade = (hex, f) => { // f>0 aclara, f<0 oscurece
 };
 
 // ---------- Siluetas de prendas (coordenadas 0..1) ----------
-const TEE = (pts, neck) => (side, W, H) => {
-  const p = new Path2D();
+// Orden de los puntos: 0 cuello izq · 1 hombro · 2 manga arriba · 3 manga abajo · 4 axila · 5 bajo izq · 6 bajo der · 7..11 simétricos
+const RAD_TEE = [0, .055, .014, .014, .045, .022, .022, .045, .014, .014, .055, 0];
+const TEE = (pts, neck, rad = RAD_TEE) => { const f = (side, W, H) => {
+  const p = new Path2D(), n = pts.length;
   p.moveTo(pts[0][0] * W, pts[0][1] * H);
-  for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0] * W, pts[i][1] * H);
-  const depth = (side === 'front' ? neck : neck * 0.32) * H;
+  for (let i = 1; i < n - 1; i++) p.arcTo(pts[i][0] * W, pts[i][1] * H, pts[i + 1][0] * W, pts[i + 1][1] * H, (rad[i] || 0.01) * W);
+  p.lineTo(pts[n - 1][0] * W, pts[n - 1][1] * H);
+  const depth = (side === 'front' ? neck : neck * 0.34) * H;
   p.quadraticCurveTo(0.5 * W, pts[0][1] * H + depth * 2, pts[0][0] * W, pts[0][1] * H);
   p.closePath();
   return p;
-};
+}; f.pts = pts; f.neck = neck; return f; };
 const GARMENTS = {
-  basico:   { w: 3.0, h: 2.6, kind: 'tee',  neck: 0.17, path: TEE([[.38,.05],[.25,.08],[.03,.30],[.14,.44],[.27,.36],[.27,.97],[.73,.97],[.73,.36],[.86,.44],[.97,.30],[.75,.08],[.62,.05]], 0.17) },
-  oversize: { w: 3.5, h: 2.95, kind: 'tee', neck: 0.16, bulge: 0.34, path: TEE([[.39,.05],[.24,.09],[.00,.33],[.10,.50],[.22,.40],[.22,.98],[.78,.98],[.78,.40],[.90,.50],[1.0,.33],[.76,.09],[.61,.05]], 0.16) },
-  crop:     { w: 3.0, h: 2.0, kind: 'tee',  neck: 0.22, path: TEE([[.38,.06],[.25,.10],[.03,.37],[.14,.55],[.27,.45],[.27,.96],[.73,.96],[.73,.45],[.86,.55],[.97,.37],[.75,.10],[.62,.06]], 0.22) },
-  polo:     { w: 3.0, h: 2.6, kind: 'polo', neck: 0.15, path: TEE([[.38,.05],[.25,.08],[.03,.30],[.14,.44],[.27,.36],[.27,.97],[.73,.97],[.73,.36],[.86,.44],[.97,.30],[.75,.08],[.62,.05]], 0.15) },
-  sudadera: { w: 3.3, h: 3.05, kind: 'sweat', neck: 0.11, bulge: 0.3, path: TEE([[.40,.04],[.24,.07],[.03,.80],[.15,.85],[.28,.40],[.28,.96],[.72,.96],[.72,.40],[.85,.85],[.97,.80],[.76,.07],[.60,.04]], 0.11) },
-  canguro:  { w: 3.3, h: 3.05, kind: 'hood', neck: 0.09, bulge: 0.34, path: TEE([[.40,.04],[.24,.07],[.03,.80],[.15,.85],[.28,.40],[.28,.96],[.72,.96],[.72,.40],[.85,.85],[.97,.80],[.76,.07],[.60,.04]], 0.09) },
-  llavero:  { w: 1.8, h: 2.3, kind: 'key', neck: 0, bulge: 0, path: () => { const p = new Path2D(); return p; } }
+  basico:   { w: 3.0, h: 2.6, kind: 'tee',  neck: 0.17, path: TEE([[.375,.045],[.255,.085],[.035,.30],[.145,.43],[.275,.355],[.275,.965],[.725,.965],[.725,.355],[.855,.43],[.965,.30],[.745,.085],[.625,.045]], 0.17) },
+  oversize: { w: 3.5, h: 2.95, kind: 'tee', neck: 0.16, bulge: 0.34, path: TEE([[.385,.045],[.235,.095],[.00,.35],[.10,.50],[.225,.415],[.225,.975],[.775,.975],[.775,.415],[.90,.50],[1.0,.35],[.765,.095],[.615,.045]], 0.16) },
+  crop:     { w: 3.0, h: 2.0, kind: 'tee',  neck: 0.22, path: TEE([[.375,.06],[.255,.10],[.035,.37],[.145,.55],[.275,.46],[.275,.955],[.725,.955],[.725,.46],[.855,.55],[.965,.37],[.745,.10],[.625,.06]], 0.22) },
+  polo:     { w: 3.0, h: 2.6, kind: 'polo', neck: 0.15, path: TEE([[.375,.045],[.255,.085],[.035,.30],[.145,.43],[.275,.355],[.275,.965],[.725,.965],[.725,.355],[.855,.43],[.965,.30],[.745,.085],[.625,.045]], 0.15) },
+  sudadera: { w: 3.3, h: 3.05, kind: 'sweat', neck: 0.11, bulge: 0.3, path: TEE([[.395,.04],[.245,.075],[.035,.80],[.15,.85],[.285,.40],[.285,.96],[.715,.96],[.715,.40],[.85,.85],[.965,.80],[.755,.075],[.605,.04]], 0.11, [0, .05, .014, .014, .05, .02, .02, .05, .014, .014, .05, 0]) },
+  canguro:  { w: 3.3, h: 3.05, kind: 'hood', neck: 0.09, bulge: 0.34, path: TEE([[.395,.04],[.245,.075],[.035,.80],[.15,.85],[.285,.40],[.285,.96],[.715,.96],[.715,.40],[.85,.85],[.965,.80],[.755,.075],[.605,.04]], 0.09, [0, .05, .014, .014, .05, .02, .02, .05, .014, .014, .05, 0]) },
+  llavero:  { w: 1.8, h: 2.3, kind: 'key', neck: 0, bulge: 0, path: (side, W, H) => { const p = new Path2D(), r = 0.18 / 2.3 * H, x = W * 0.03, y = H * 0.03; p.roundRect(x, y, W - 2 * x, H - 2 * y, r); p.arc(W / 2, H * 0.12, 0.06 * W, 0, Math.PI * 2); return p; } }
 };
 // Llavero: rectángulo redondeado con agujero (se define aparte porque necesita W/H)
 GARMENTS.llavero.path = (side, W, H) => {
@@ -150,52 +153,82 @@ export class Viewer {
   #buildFlat(key) {
     const def = this.def = GARMENTS[key]; this.key = key;
     const W = 1024, H = Math.round(1024 * def.h / def.w);
-    const nx = 96, ny = Math.round(96 * def.h / def.w);
-    // campo de "inflado": cuánto se separa la tela del centro según la distancia al borde
-    const B = def.bulge ?? 0.26, R = 0.5;
-    const inside = new Uint8Array((nx + 1) * (ny + 1));
-    const ctx = document.createElement('canvas').getContext('2d');
-    const mp = def.path('front', nx, ny);
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[j * (nx + 1) + i] = ctx.isPointInPath(mp, i, j, 'evenodd') ? 1 : 0;
-    const dist = new Float32Array(inside.length).fill(1e3);
-    for (let k = 0; k < inside.length; k++) if (!inside[k]) dist[k] = 0;
+    const nx = 128, ny = Math.round(128 * def.h / def.w), isKey = def.kind === 'key';
+    const B = def.bulge ?? 0.26, R = 0.5, cell = def.w / nx;
+    this.inner = [];
     const idx = (i, j) => j * (nx + 1) + i;
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { // pasada ida
-      let d = dist[idx(i, j)];
-      if (i > 0) d = Math.min(d, dist[idx(i - 1, j)] + 1);
-      if (j > 0) d = Math.min(d, dist[idx(i, j - 1)] + 1);
-      if (i > 0 && j > 0) d = Math.min(d, dist[idx(i - 1, j - 1)] + 1.41);
-      if (i < nx && j > 0) d = Math.min(d, dist[idx(i + 1, j - 1)] + 1.41);
-      dist[idx(i, j)] = d;
-    }
-    for (let j = ny; j >= 0; j--) for (let i = nx; i >= 0; i--) { // pasada vuelta
-      let d = dist[idx(i, j)];
-      if (i < nx) d = Math.min(d, dist[idx(i + 1, j)] + 1);
-      if (j < ny) d = Math.min(d, dist[idx(i, j + 1)] + 1);
-      if (i < nx && j < ny) d = Math.min(d, dist[idx(i + 1, j + 1)] + 1.41);
-      if (i > 0 && j < ny) d = Math.min(d, dist[idx(i - 1, j + 1)] + 1.41);
-      dist[idx(i, j)] = d;
-    }
-    const geo = new THREE.PlaneGeometry(def.w, def.h, nx, ny);
-    const pos = geo.attributes.position, cell = def.w / nx;
-    for (let k = 0; k < pos.count; k++) {
-      const t = Math.min(dist[k] * cell / R, 1);
-      const x = pos.getX(k), y = pos.getY(k);
-      pos.setZ(k, B * Math.sin(t * Math.PI / 2) * (1 + 0.05 * Math.sin(x * 5 + y * 3)) + (inside[k] ? 0.012 : 0));
-    }
-    geo.computeVertexNormals();
+    const makeGeo = (side, seed) => { // tela "inflada" + pliegues que nacen de las axilas
+      const ctx = document.createElement('canvas').getContext('2d');
+      const mp = def.path(side, nx, ny);
+      const inside = new Uint8Array((nx + 1) * (ny + 1));
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[idx(i, j)] = ctx.isPointInPath(mp, i, j, 'evenodd') ? 1 : 0;
+      const dist = new Float32Array(inside.length).fill(1e3);
+      for (let k = 0; k < inside.length; k++) if (!inside[k]) dist[k] = 0;
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+        let d = dist[idx(i, j)];
+        if (i > 0) d = Math.min(d, dist[idx(i - 1, j)] + 1); if (j > 0) d = Math.min(d, dist[idx(i, j - 1)] + 1);
+        if (i > 0 && j > 0) d = Math.min(d, dist[idx(i - 1, j - 1)] + 1.41); if (i < nx && j > 0) d = Math.min(d, dist[idx(i + 1, j - 1)] + 1.41);
+        dist[idx(i, j)] = d;
+      }
+      for (let j = ny; j >= 0; j--) for (let i = nx; i >= 0; i--) {
+        let d = dist[idx(i, j)];
+        if (i < nx) d = Math.min(d, dist[idx(i + 1, j)] + 1); if (j < ny) d = Math.min(d, dist[idx(i, j + 1)] + 1);
+        if (i < nx && j < ny) d = Math.min(d, dist[idx(i + 1, j + 1)] + 1.41); if (i > 0 && j < ny) d = Math.min(d, dist[idx(i - 1, j + 1)] + 1.41);
+        dist[idx(i, j)] = d;
+      }
+      const geo = new THREE.PlaneGeometry(def.w, def.h, nx, ny), pos = geo.attributes.position;
+      const pts = def.path.pts, arm = pts && pts.length === 12 ? [pts[4], pts[7]].map(p => [(p[0] - 0.5) * def.w, (0.5 - p[1]) * def.h]) : [];
+      const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+      for (let k = 0; k < pos.count; k++) {
+        const t = Math.min(dist[k] * cell / R, 1), x = pos.getX(k), y = pos.getY(k);
+        let z = B * Math.sin(t * Math.PI / 2) * (1 + 0.05 * Math.sin(x * 5 + y * 3));
+        if (!isKey && dist[k] > 0) {
+          let fold = 0;
+          for (const [ax, ay] of arm) { // arrugas que salen en abanico desde la axila
+            const dx = x - ax, dy = y - ay, r = Math.hypot(dx, dy), an = Math.atan2(dy, dx);
+            fold += (0.030 * Math.sin(an * 6.5 + seed) + 0.016 * Math.sin(an * 13 + seed * 2.1)) * Math.exp(-r / 0.95) * sm(0.08, 0.35, r);
+          }
+          fold += 0.045 * (Viewer.noise2(x * 1.15 + seed, y * 0.8) - 0.5) + 0.02 * (Viewer.noise2(x * 3.1, y * 2.3 + seed) - 0.5);
+          fold += 0.03 * Math.sin(x * 4.2 + seed) * sm(0.62, 1.0, 0.5 - y / def.h); // ondas del dobladillo
+          z += fold * sm(0.04, 0.3, t) * (def.bulge ? 1.25 : 1);
+        }
+        pos.setZ(k, z + (inside[k] ? 0.012 : 0));
+      }
+      geo.computeVertexNormals();
+      return { geo, dist };
+    };
+    const front = makeGeo('front', 1.3), back = makeGeo('back', 4.1);
+    this.zAt = (side, nxn, nyn) => { const g = side === 'front' ? front : back; const i = Math.round(nxn * nx), j = Math.round(nyn * ny); return B * Math.sin(Math.min(g.dist[idx(i, j)] * cell / R, 1) * Math.PI / 2); };
 
     const sides = {};
+    const bump = isKey ? null : Viewer.knitBump();
     for (const side of ['front', 'back']) {
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const { tex, mat } = this.#sheetMat(cv);
-      const mesh = new THREE.Mesh(geo, mat);
+      const geo = side === 'front' ? front.geo : back.geo;
+      if (isKey) geo.translate(0, 0, 0.044);
+      if (!isKey) { // tela: brillo suave de fibra + tejido de punto
+        mat.side = THREE.FrontSide; mat.bumpMap = bump; mat.bumpScale = 0.9; mat.roughness = 0.92;
+        const pm = new THREE.MeshPhysicalMaterial({ map: tex, bumpMap: bump, bumpScale: 0.9, roughness: 0.92, sheen: 0.85, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xffffff), alphaTest: 0.5, alphaToCoverage: true, side: THREE.FrontSide });
+        mat.dispose(); var m2 = pm;
+      }
+      const mesh = new THREE.Mesh(geo, isKey ? mat : m2);
       if (side === 'back') mesh.rotation.y = Math.PI;
       mesh.userData.side = side;
       this.group.add(mesh); this.hit.push(mesh);
+      if (!isKey) { // revés de la tela: un poco más oscuro, con la misma silueta
+        const sil = document.createElement('canvas'); sil.width = 512; sil.height = Math.round(512 * H / W);
+        const sc = sil.getContext('2d'); sc.fillStyle = '#000'; sc.fillRect(0, 0, sil.width, sil.height); sc.fillStyle = '#fff'; sc.fill(def.path(side, sil.width, sil.height));
+        const am = new THREE.CanvasTexture(sil);
+        const im = new THREE.MeshStandardMaterial({ color: shade(this.color, -0.3), alphaMap: am, alphaTest: 0.5, alphaToCoverage: true, side: THREE.BackSide, roughness: 0.95 });
+        this.inner.push(im);
+        const inMesh = new THREE.Mesh(geo, im); if (side === 'back') inMesh.rotation.y = Math.PI; this.group.add(inMesh);
+      }
       sides[side] = { cv, tex, win: { x: 0, y: 0, w: W, h: H } };
     }
     this.surf = { layout: 'flat', sides, W, H };
+    if (!isKey && (def.kind === 'tee' || def.kind === 'sweat')) this.#collar(def, B);
+    if (!isKey && def.kind !== 'hood') this.#tag(def);
 
     if (def.kind === 'key') {
       const sh = new THREE.Shape(), w = def.w * 0.94, h = def.h * 0.94, r = 0.18;
@@ -206,7 +239,6 @@ export class Viewer {
       const holeY = def.h / 2 - 0.12 * def.h, hole = new THREE.Path(); hole.absarc(0, holeY, 0.06 * def.w, 0, TAU, true); sh.holes.push(hole);
       const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), this.#tintMat());
       body.position.z = -0.04; this.group.add(body);
-      geo.translate(0, 0, 0.042);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 14, 40), new THREE.MeshStandardMaterial({ color: 0xb9bec7, metalness: 0.85, roughness: 0.3 }));
       ring.position.set(0, holeY + 0.2, 0); this.group.add(ring);
     }
@@ -217,6 +249,33 @@ export class Viewer {
       const rimM = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.13, 18, 48), m);
       rimM.scale.set(1.0, 0.8, 0.9); rimM.position.set(0, def.h / 2 - 0.26, 0.04); rimM.rotation.x = 0.35; this.group.add(rimM);
     }
+  }
+
+
+  // cuello acanalado en 3D: un tubo que recorre el borde del escote (delante bajo, detrás alto)
+  #collar(def, B) {
+    const p0 = def.path.pts[0], p1 = def.path.pts[11], sweat = def.kind === 'sweat';
+    const pt = (s, depth, z) => { const nx_ = (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * 0.5 + s * s * p1[0], ny_ = (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * (p0[1] + 2 * depth) + s * s * p1[1]; return new THREE.Vector3((nx_ - 0.5) * def.w, (0.5 - ny_) * def.h, z); };
+    const loop = [], N = 28, zf = sweat ? 0.04 : 0.03;
+    for (let i = 0; i <= N; i++) { const s = i / N; loop.push(pt(s, def.neck, zf * Math.sin(Math.PI * s) + 0.02)); }
+    for (let i = N - 1; i >= 1; i--) { const s = i / N; loop.push(pt(s, def.neck * 0.34, -(zf * Math.sin(Math.PI * s) + 0.02))); }
+    const curve = new THREE.CatmullRomCurve3(loop, true, 'catmullrom', 0.5);
+    const rad = sweat ? 0.05 : 0.032;
+    const geo = new THREE.TubeGeometry(curve, 120, rad, 10, true);
+    const m = this.#tintMat({ roughness: 0.95 }); m.bumpMap = Viewer.ribBump(); m.bumpScale = 1.4;
+    const tube = new THREE.Mesh(geo, m); tube.scale.set(1, 1, 1); this.group.add(tube);
+  }
+  // etiqueta tejida con el logo, cosida por dentro del cuello (se ve por el escote)
+  #tag(def) {
+    const p0 = def.path.pts[0], depthB = def.neck * 0.34;
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 150;
+    const c = cv.getContext('2d'); c.fillStyle = '#F4F1EA'; c.fillRect(0, 0, 256, 150);
+    c.strokeStyle = 'rgba(14,31,77,.25)'; c.lineWidth = 3; c.strokeRect(6, 6, 244, 138);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    if (Viewer.logoURL) { const im = new Image(); im.onload = () => { c.drawImage(im, 38, 30, 180, 90); tex.needsUpdate = true; }; im.src = Viewer.logoURL; }
+    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide });
+    const y = (0.5 - (p0[1] + depthB + 0.085)) * def.h, z = -(this.zAt('back', 0.5, p0[1] + depthB + 0.085) ) + 0.02;
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), m); tag.position.set(0, y, z); this.group.add(tag);
   }
 
   #buildWrap(id) {
@@ -430,3 +489,30 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
   }
 }
+
+// ---------- tejidos (se dibujan una sola vez) ----------
+Viewer.noise2 = (x, y) => { // ruido suave 0..1
+  const h = (a, b) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); };
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+};
+Viewer.knitBump = () => { // punto jersey: pequeñas "V" que se repiten
+  if (Viewer._knit) return Viewer._knit;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+  c.fillStyle = '#808080'; c.fillRect(0, 0, 64, 64); c.lineCap = 'round'; c.lineWidth = 3;
+  for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) {
+    c.strokeStyle = '#b8b8b8'; c.beginPath(); c.moveTo(x + 1, y + 1); c.lineTo(x + 4, y + 7); c.stroke();
+    c.strokeStyle = '#555'; c.beginPath(); c.moveTo(x + 7, y + 1); c.lineTo(x + 4, y + 7); c.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(26, 24); t.anisotropy = 4;
+  return (Viewer._knit = t);
+};
+Viewer.ribBump = () => { // canalé del cuello: rayitas
+  if (Viewer._rib) return Viewer._rib;
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const c = cv.getContext('2d');
+  c.fillStyle = '#808080'; c.fillRect(0, 0, 64, 8);
+  for (let x = 0; x < 64; x += 4) { c.fillStyle = '#c0c0c0'; c.fillRect(x, 0, 2, 8); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1);
+  return (Viewer._rib = t);
+};

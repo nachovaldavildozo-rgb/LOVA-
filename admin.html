@@ -34,6 +34,7 @@
       <div class="adm-tabs" role="tablist">
         <button class="on" data-tab="pedidos" type="button">Pedidos <span class="badge" id="b-new" hidden>0</span></button>
         <button data-tab="noticias" type="button">Noticias</button>
+        <button data-tab="galeria" type="button">Galería</button>
       </div>
 
       <div id="tab-pedidos">
@@ -50,6 +51,19 @@
           <button class="btn primary" type="submit" style="margin-top:14px">Publicar</button>
         </form>
         <div id="news-list"></div>
+      </div>
+      <div id="tab-galeria" hidden>
+        <form class="card" id="gal-form">
+          <h2 style="font-size:20px">Subir un diseño a tu galería</h2>
+          <p class="note">Aparece de inmediato para tus clientes, al principio de la lista. Lo mejor es un <b>PNG con fondo transparente</b> (hasta 2 MB). Los diseños propios se estampan tal como los subes, con sus colores.</p>
+          <label>Nombre <small>(lo ve el cliente)</small><input name="nombre" maxlength="40" required></label>
+          <label>Imagen<input name="archivo" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+          <button class="btn primary" type="submit" style="margin-top:14px">Subir diseño</button>
+        </form>
+        <h3 class="gal-h">Tus diseños</h3>
+        <div id="gal-own" class="gal-grid"></div>
+        <h3 class="gal-h">Diseños de la casa <small class="note">(oculta los que no quieras mostrar)</small></h3>
+        <div id="gal-built" class="gal-grid"></div>
       </div>
     </section>
 

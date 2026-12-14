@@ -29,3 +29,13 @@
 .o-actions .btn{padding:9px 16px;font-size:13px}
 .news-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--card)}
 .news-row b{display:block}
+
+.gal-h{margin:26px 0 6px;font:500 22px var(--disp)}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
+.gal-it{border:1px solid var(--ink);border-radius:6px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.gal-it .pv{aspect-ratio:1;background:linear-gradient(160deg,#27355e,#0E1F4D);display:grid;place-items:center;padding:10px}
+.gal-it .pv img{max-width:100%;max-height:100%;object-fit:contain}
+.gal-it.off .pv{opacity:.35}
+.gal-it .nm{font:600 13px var(--body);padding:8px 10px 4px}
+.gal-it .ac{display:flex;gap:6px;padding:4px 10px 10px;flex-wrap:wrap}
+.gal-it .ac .btn{padding:7px 10px;font-size:11px}

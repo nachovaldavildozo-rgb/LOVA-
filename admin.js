@@ -1,5 +1,5 @@
 // Panel de administración de LÖVA. Solo funciona con una cuenta que esté en la tabla "admins".
-import { logoSVG } from './art.js';
+import { logoSVG, DESIGNS, svgToUrl } from './art.js';
 
 const CFG = window.LOVA;
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,7 +28,7 @@ async function arrancar() {
   const { data: ok, error } = await sb.rpc('es_admin');
   if (error || !ok) { await sb.auth.signOut(); mostrarLogin('Esa cuenta no tiene permiso de administrador.'); return; }
   $('#login').hidden = true; $('#app').hidden = false; $('#adm-actions').hidden = false;
-  await cargarPedidos(); await cargarNoticias(); suscribir();
+  await cargarPedidos(); await cargarNoticias(); await cargarGaleria(); suscribir();
 }
 function mostrarLogin(msg) { $('#app').hidden = true; $('#adm-actions').hidden = true; $('#login').hidden = false; const e = $('#login-err'); e.hidden = !msg; if (msg) e.textContent = msg; }
 $('#login-form').addEventListener('submit', async (e) => {
@@ -121,7 +121,7 @@ $('#orders').addEventListener('click', async (e) => {
 });
 
 /* ---------- noticias ---------- */
-$('.adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; document.querySelectorAll('.adm-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#tab-pedidos').hidden = b.dataset.tab !== 'pedidos'; $('#tab-noticias').hidden = b.dataset.tab !== 'noticias'; });
+$('.adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; document.querySelectorAll('.adm-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#tab-pedidos').hidden = b.dataset.tab !== 'pedidos'; $('#tab-noticias').hidden = b.dataset.tab !== 'noticias'; $('#tab-galeria').hidden = b.dataset.tab !== 'galeria'; });
 async function cargarNoticias() {
   const { data } = await sb.from('noticias').select('*').order('created_at', { ascending: false });
   $('#news-list').innerHTML = (data || []).map((n) => `<div class="news-row" data-id="${n.id}"><div><b>${esc(n.titulo)}</b><span class="note">${esc(n.tag)} · ${esc(n.texto)}</span></div><button class="btn ghost sm" type="button" data-del="${n.id}">Quitar</button></div>`).join('') || '<p class="note">Aún no publicaste novedades (se muestran las de config.js).</p>';
@@ -132,6 +132,73 @@ $('#news-form').addEventListener('submit', async (e) => {
   if (error) return toast('No se pudo publicar: ' + error.message);
   e.currentTarget.reset(); toast('Publicado ✓'); cargarNoticias();
 });
-$('#news-list').addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return; const { error } = await sb.from('noticias').delete().eq('id', b.dataset.del); if (error) return toast('No se pudo quitar.'); cargarNoticias(); });
+$('#news-list').addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirm('¿Quitar esta noticia de la portada?')) return; const { error } = await sb.from('noticias').delete().eq('id', b.dataset.del); if (error) return toast('No se pudo quitar.'); cargarNoticias(); });
+
+/* ---------- galería de diseños ---------- */
+let galRows = [];
+const galUrl = (ruta) => sb.storage.from('galeria').getPublicUrl(ruta).data.publicUrl;
+async function cargarGaleria() {
+  const { data, error } = await sb.from('galeria').select('*').order('created_at', { ascending: false });
+  if (error) { $('#gal-own').innerHTML = '<p class="note">Falta ejecutar <b>supabase/etapa2-galeria.sql</b> en Supabase (SQL Editor). Detalle: ' + esc(error.message) + '</p>'; $('#gal-built').innerHTML = ''; return; }
+  galRows = data || [];
+  const propios = galRows.filter((r) => r.ruta);
+  $('#gal-own').innerHTML = propios.length ? propios.map((r) => `<div class="gal-it ${r.visible ? '' : 'off'}" data-id="${esc(r.id)}"><div class="pv"><img alt="" src="${esc(galUrl(r.ruta))}"></div><div class="nm">${esc(r.nombre)}${r.visible ? '' : ' · oculto'}</div>
+    <div class="ac"><button class="btn ghost sm" type="button" data-g="toggle">${r.visible ? 'Ocultar' : 'Mostrar'}</button><button class="btn ghost sm" type="button" data-g="borrar">Borrar</button></div></div>`).join('') : '<p class="note">Aún no subiste diseños. Usa el formulario de arriba.</p>';
+  const oculto = (id) => galRows.some((r) => r.integrado === id && !r.visible);
+  $('#gal-built').innerHTML = DESIGNS.map((d) => `<div class="gal-it ${oculto(d.id) ? 'off' : ''}" data-int="${esc(d.id)}"><div class="pv"><img alt="" src="${svgToUrl(d.svg, '#FFFFFF')}"></div><div class="nm">${esc(d.nombre)}${oculto(d.id) ? ' · oculto' : ''}</div>
+    <div class="ac"><button class="btn ghost sm" type="button" data-g="int">${oculto(d.id) ? 'Mostrar' : 'Ocultar'}</button></div></div>`).join('');
+}
+// Todo archivo se vuelve a dibujar en el navegador (borra metadatos y código escondido) y se guarda como PNG de hasta 1600 px.
+async function aPng(file, max = 1600) {
+  if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Formato no permitido. Usa PNG, JPG o WEBP.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('La imagen pesa más de 12 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) throw new Error('Imagen vacía.');
+    const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    let blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+    if (blob && blob.size > 2 * 1024 * 1024) { // muy pesada: bajamos el tamaño hasta que entre en 2 MB
+      for (const m of [1200, 900, 700]) { const k2 = m / Math.max(w, h); const c2 = document.createElement('canvas'); c2.width = Math.round(w * k2); c2.height = Math.round(h * k2); c2.getContext('2d').drawImage(cv, 0, 0, c2.width, c2.height); blob = await new Promise((ok) => c2.toBlob(ok, 'image/png')); if (blob.size <= 2 * 1024 * 1024) break; }
+    }
+    if (!blob || blob.size > 2 * 1024 * 1024) throw new Error('La imagen sigue pesando más de 2 MB. Usa una más simple.');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+$('#gal-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const form = e.currentTarget, fd = new FormData(form), btn = form.querySelector('button[type=submit]');
+  const f = fd.get('archivo'); if (!f || !f.size) return toast('Elige una imagen.');
+  btn.disabled = true; btn.textContent = 'Subiendo…';
+  try {
+    const blob = await aPng(f), ruta = crypto.randomUUID() + '.png';
+    const up = await sb.storage.from('galeria').upload(ruta, blob, { contentType: 'image/png', upsert: false });
+    if (up.error) throw new Error(up.error.message);
+    const ins = await sb.from('galeria').insert({ nombre: String(fd.get('nombre')).trim().slice(0, 40), ruta });
+    if (ins.error) { await sb.storage.from('galeria').remove([ruta]); throw new Error(ins.error.message); }
+    form.reset(); toast('Diseño subido ✓'); await cargarGaleria();
+  } catch (err) { toast('No se pudo subir: ' + err.message); }
+  btn.disabled = false; btn.textContent = 'Subir diseño';
+});
+$('#tab-galeria').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-g]'); if (!b) return;
+  const it = b.closest('.gal-it');
+  if (b.dataset.g === 'int') {
+    const id = it.dataset.int, row = galRows.find((r) => r.integrado === id);
+    const visible = row ? !row.visible : false;
+    const { error } = row ? await sb.from('galeria').update({ visible }).eq('id', row.id) : await sb.from('galeria').insert({ nombre: DESIGNS.find((d) => d.id === id)?.nombre || id, integrado: id, visible });
+    if (error) return toast('No se pudo cambiar: ' + error.message);
+  } else {
+    const row = galRows.find((r) => r.id === it.dataset.id); if (!row) return;
+    if (b.dataset.g === 'toggle') {
+      const { error } = await sb.from('galeria').update({ visible: !row.visible }).eq('id', row.id); if (error) return toast('No se pudo cambiar: ' + error.message);
+    } else {
+      if (!confirm(`¿Borrar "${row.nombre}" para siempre? Los pedidos ya hechos no se afectan.`)) return;
+      const { error } = await sb.from('galeria').delete().eq('id', row.id); if (error) return toast('No se pudo borrar: ' + error.message);
+      await sb.storage.from('galeria').remove([row.ruta]);
+    }
+  }
+  toast('Listo ✓'); await cargarGaleria();
+});
 
 arrancar();

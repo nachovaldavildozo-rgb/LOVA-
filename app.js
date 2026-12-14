@@ -16,7 +16,7 @@ let toastT;
 const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2800); };
 
 /* ============ utilidades de imagen (seguridad: todo se re-codifica) ============ */
-const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = src; });
+const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); if (/^https?:/.test(src)) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = src; });
 async function rasterize(file, max = 1400, forceJpeg = false) {
   if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Formato no permitido. Usa PNG, JPG o WEBP.');
   if (file.size > 10 * 1024 * 1024) throw new Error('La imagen pesa más de 10 MB.');
@@ -69,7 +69,8 @@ function route() {
 async function renderHome() {
   $('#temp-nombre').textContent = CFG.temporada.nombre;
   let news = CFG.noticias;
-  if (sb) { try { const { data } = await sb.from('noticias').select('tag,titulo,texto').eq('publicado', true).order('created_at', { ascending: false }).limit(6); if (data?.length) news = data; } catch { /* usa las de config */ } }
+  if (sb) { try { const { data, error } = await sb.from('noticias').select('tag,titulo,texto').eq('publicado', true).order('created_at', { ascending: false }).limit(6); if (!error && data) news = data; } catch { /* usa las de config */ } }
+  const head = $('#news').previousElementSibling; $('#news').hidden = !news.length; if (head) head.hidden = !news.length;
   $('#news').innerHTML = news.map((n) => `<article><span class="tag">${esc(n.tag)}</span><h3>${esc(n.titulo)}</h3><p>${esc(n.texto)}</p></article>`).join('');
   $('#season').innerHTML = `<div class="m">${arcoSVG()}</div><div><p class="eyebrow">Temporada ${esc(CFG.temporada.nombre)}</p><h2>${esc(CFG.temporada.tema)}</h2><p>${esc(CFG.temporada.frase)} Cada temporada llega con un tema de Sucre, un color nuevo y un video de lanzamiento, y con diseños que puedes poner en tu prenda.</p><div class="cta"><a class="btn primary" href="#/personalizar">Diseñar con la colección</a><a class="btn ghost" href="#/contacto">Ver más</a></div></div>`;
 }
@@ -153,6 +154,19 @@ function renderPanel() {
   foot.innerHTML = `${c.step > 0 ? '<button type="button" class="btn ghost" data-act="prev">← Atrás</button>' : ''}<button type="button" class="btn primary" data-act="${last ? 'add' : 'next'}">${last ? 'Añadir al carrito' : 'Siguiente →'}</button>`;
   if (last) updateAddBtn();
 }
+/* ============ galería de diseños (tuyos + los de la casa) ============ */
+let LIB = DESIGNS.slice();
+async function loadGaleria() {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.from('galeria').select('id,nombre,ruta,integrado,visible,created_at').order('created_at', { ascending: false });
+    if (error || !data) return;
+    const ocultos = new Set(data.filter((r) => r.integrado && !r.visible).map((r) => r.integrado));
+    const propios = data.filter((r) => r.ruta && r.visible).map((r) => ({ id: 'g_' + r.id, nombre: r.nombre, custom: true, url: sb.storage.from('galeria').getPublicUrl(r.ruta).data.publicUrl }));
+    LIB = [...propios, ...DESIGNS.filter((d) => !ocultos.has(d.id))];
+    if (S.cfg && curStep() === 'Diseño') renderPanel();
+  } catch { /* si falla, quedan los diseños de la casa */ }
+}
 function renderDesignStep() {
   const c = S.cfg, body = $('#panel-body'), ink = inkFor();
   const sel = c.designs.find((d) => d.id === c.selId);
@@ -160,14 +174,14 @@ function renderDesignStep() {
   body.innerHTML = `
     <p class="lab">Poniendo diseños en: <b>${c.side === 'front' ? 'FRENTE' : 'ESPALDA'}</b></p>
     <p class="note" style="margin:-4px 0 10px">Cambia entre Frente y Espalda arriba del visor. Toca un diseño para ponerlo; arrástralo sobre la prenda para moverlo.</p>
-    <div class="gallery">${DESIGNS.map((d) => `<button type="button" class="gal" data-act="lib" data-v="${d.id}" aria-label="Añadir ${esc(d.nombre)}"><img alt="" src="${svgToUrl(d.svg, ink === '#0E1F4D' ? '#FFFFFF' : '#FFFFFF')}"><span>${esc(d.nombre)}</span></button>`).join('')}</div>
+    <div class="gallery">${LIB.map((d) => `<button type="button" class="gal${d.custom ? ' own' : ''}" data-act="lib" data-v="${esc(d.id)}" aria-label="Añadir ${esc(d.nombre)}"><img alt="" loading="lazy" src="${d.custom ? esc(d.url) : svgToUrl(d.svg, '#FFFFFF')}"><span>${esc(d.nombre)}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn dark sm" data-act="upload">⬆ Añadir diseño propio</button><input type="file" id="up" accept="image/png,image/jpeg,image/webp" hidden></div>
     <p class="note" style="margin:8px 0 0">PNG, JPG o WEBP. Verás cómo queda en tiempo real. Tu imagen es privada.</p>
     ${c.designs.length ? `<p class="lab">En tu prenda</p><div class="mine">${c.designs.map((d, i) => `<button type="button" class="chip" data-act="pick" data-v="${d.id}" aria-pressed="${d.id === c.selId}"><img alt="" src="${d.thumb}">${esc(d.nombre)} · ${d.side === 'front' ? 'frente' : 'espalda'}</button>`).join('')}</div>` : ''}
     ${sel ? `<div class="edit"><b>${esc(sel.nombre)}</b>
       <label for="r-w">Tamaño</label><input id="r-w" type="range" min="0.06" max="${maxW}" step="0.01" value="${sel.w}" data-act="w">
       <label for="r-r">Giro</label><input id="r-r" type="range" min="-180" max="180" step="1" value="${sel.rot}" data-act="rot">
-      ${sel.tipo === 'lib' ? `<label>Color del diseño</label><div class="inks">${INKS.map((k) => `<button type="button" class="ink" style="background:${k.h}" data-act="ink" data-v="${k.h}" aria-pressed="${sel.ink === k.h}" aria-label="${k.n}"></button>`).join('')}</div>` : ''}
+      ${sel.tipo === 'lib' && !sel.custom ? `<label>Color del diseño</label><div class="inks">${INKS.map((k) => `<button type="button" class="ink" style="background:${k.h}" data-act="ink" data-v="${k.h}" aria-pressed="${sel.ink === k.h}" aria-label="${k.n}"></button>`).join('')}</div>` : ''}
       <div class="row"><button type="button" class="btn ghost sm" data-act="flip">Mover a ${sel.side === 'front' ? 'espalda' : 'frente'}</button><button type="button" class="btn ghost sm" data-act="del">🗑 Quitar</button></div></div>` : ''}
     <div class="help">¿No encuentras tu diseño? <a href="${waUrl('Hola LÖVA, no encuentro el diseño que quiero. ¿Me ayudan?')}" target="_blank" rel="noopener noreferrer">Contáctanos por WhatsApp</a></div>`;
   const up = $('#up'); up.addEventListener('change', onUpload);
@@ -205,11 +219,14 @@ function renderAdded() {
 }
 
 async function addLibDesign(libId) {
-  const c = S.cfg, def = DESIGNS.find((d) => d.id === libId), ink = inkFor();
-  const n = c.designs.filter((d) => d.side === c.side).length, wrap = S.viewer.surf?.layout === 'wrap';
-  const d = { id: uid(), tipo: 'lib', libId, nombre: def.nombre, ink, side: c.side, aspect: svgAspect(def.svg), thumb: svgToUrl(def.svg, '#FFFFFF'),
+  const c = S.cfg, def = LIB.find((d) => d.id === libId); if (!def) return;
+  const ink = inkFor(), n = c.designs.filter((d) => d.side === c.side).length, wrap = S.viewer.surf?.layout === 'wrap';
+  const d = { id: uid(), tipo: 'lib', libId, custom: !!def.custom, nombre: def.nombre, ink: def.custom ? null : ink, side: c.side,
     x: 0.5, y: wrap ? 0.5 : c.id === 'llavero' ? 0.55 : (c.side === 'front' ? 0.44 : 0.38) + n * 0.05, w: wrap ? 0.7 : c.id === 'llavero' ? 0.7 : 0.3, rot: 0 };
-  d.img = await loadImg(svgToUrl(def.svg, ink));
+  try {
+    if (def.custom) { d.img = await loadImg(def.url); d.aspect = d.img.naturalHeight / d.img.naturalWidth; d.thumb = def.url; }
+    else { d.aspect = svgAspect(def.svg); d.thumb = svgToUrl(def.svg, '#FFFFFF'); d.img = await loadImg(svgToUrl(def.svg, ink)); }
+  } catch { return toast('No se pudo cargar ese diseño. Intenta con otro.'); }
   c.designs.push(d); c.selId = d.id; syncViewer(); renderPanel();
 }
 async function onUpload(e) {
@@ -235,7 +252,7 @@ $('#panel').addEventListener('click', async (e) => {
     case 'lib': await addLibDesign(v); break;
     case 'upload': $('#up').click(); break;
     case 'pick': c.selId = v; V.select(v); renderPanel(); break;
-    case 'ink': { const d = c.designs.find((x) => x.id === c.selId); if (d) { d.ink = v; d.img = await loadImg(svgToUrl(DESIGNS.find((x) => x.id === d.libId).svg, v)); V.refresh(); renderPanel(); } break; }
+    case 'ink': { const d = c.designs.find((x) => x.id === c.selId); if (d) { d.ink = v; const def = DESIGNS.find((x) => x.id === d.libId); if (def) d.img = await loadImg(svgToUrl(def.svg, v)); V.refresh(); renderPanel(); } break; }
     case 'flip': { const d = c.designs.find((x) => x.id === c.selId); if (d) { d.side = d.side === 'front' ? 'back' : 'front'; setSide(d.side); syncViewer(); } break; }
     case 'del': c.designs = c.designs.filter((x) => x.id !== c.selId); c.selId = null; syncViewer(); renderPanel(); break;
     case 'talla': mut(() => { c.talla = v; $$('[data-act="talla"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v)); }); break;
@@ -383,4 +400,5 @@ $('#wa-float').href = waUrl('Hola LÖVA, quisiera hacer una consulta.');
 window.addEventListener('beforeunload', (e) => { if (S.cart.length) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', route);
 renderHome().finally(() => {});
+loadGaleria();
 route();
