@@ -71,7 +71,7 @@ MODELS.crop = { url: './models/crop.glb', scale: 5.6, cy: 1.16, decal: true, dim
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
-export const STYLE_KEY = { 'Básico': 'basico', 'Oversize': 'oversize', 'Crop top': 'crop' };
+export const STYLE_KEY = { 'Básico': 'basico', 'Oversize': 'oversize', 'Crop top': 'crop', 'Boxy fit': 'oversize' };
 
 export class Viewer {
   constructor(el) {
@@ -124,7 +124,7 @@ export class Viewer {
   // ---------- API ----------
   setProduct(id, styleName) {
     this.id = id;
-    const key = id === 'polera' ? (STYLE_KEY[styleName] || 'basico') : id;
+    const key = id === 'polera' ? (STYLE_KEY[styleName] || 'basico') : id === 'estampado' ? 'basico' : id;
     this.#clear();
     const tok = this.token = (this.token || 0) + 1;
     if (MODELS[key]) {

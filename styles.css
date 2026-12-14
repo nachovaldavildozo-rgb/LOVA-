@@ -343,3 +343,5 @@ input:not([type=range]):not([type=checkbox]),textarea{border-radius:2px;border-w
   .stage-ui .seg button{padding:8px 12px;font-size:11px;letter-spacing:.08em}
   #share-btn{flex:none;padding:9px 14px;font-size:11px;letter-spacing:.08em;white-space:nowrap}
 }
+
+.tile .nm .sub{display:block;margin-top:4px;font:500 12px var(--body);letter-spacing:.02em;color:var(--steel)}

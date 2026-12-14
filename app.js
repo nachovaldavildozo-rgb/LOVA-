@@ -3,6 +3,16 @@ import { logoSVG, heroArt, arcoSVG, productSVG, DESIGNS, INKS, svgToUrl, svgAspe
 import { Viewer } from './viewer.js';
 
 const CFG = window.LOVA;
+/* ---- Proveedores: lo de Santa Cruz (polo, sudadera, crop top, boxy fit) llega en ~1 semana y solo va en pedido grande ---- */
+CFG.soloGrande = CFG.soloGrande || ['polo', 'sudadera'];
+CFG.estilosSoloGrande = CFG.estilosSoloGrande || ['Crop top', 'Boxy fit'];
+CFG.diasSantaCruz = CFG.diasSantaCruz || 7;
+CFG.recargoEstilo = CFG.recargoEstilo || {};
+if (CFG.recargoEstilo['Boxy fit'] === undefined) CFG.recargoEstilo['Boxy fit'] = 10;
+if (CFG.productos.polera) { CFG.productos.polera.estilos = CFG.productos.polera.estilos || ['Básico']; if (!CFG.productos.polera.estilos.includes('Boxy fit')) CFG.productos.polera.estilos.push('Boxy fit'); }
+if (!CFG.productos.estampado) CFG.productos.estampado = { nombre: 'Solo estampado', tipo: 'prenda', base: 30, extra: 10, sinPrenda: true };
+const esScz = (id, estilo) => CFG.soloGrande.includes(id) || (id === 'polera' && CFG.estilosSoloGrande.includes(estilo));
+const estilosDe = (p) => (p.estilos || []).filter((e) => S.mode === 'grande' || !CFG.estilosSoloGrande.includes(e));
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +74,7 @@ const dataUrlToBlob = (u) => { const [h, b] = u.split(','), mime = h.match(/:(.*
 const unitPrice = (c) => { const p = CFG.productos[c.id]; return p.base + (c.estilo ? (CFG.recargoEstilo[c.estilo] || 0) : 0) + p.extra * Math.max(0, c.designs.length - 1); };
 const discPct = (q) => CFG.descuentos.reduce((a, d) => (q >= d.desde ? d.pct : a), 0);
 const lineTotal = (unit, qty) => Math.round(unit * qty * (1 - discPct(qty) / 100));
-const tallasOf = (c) => { const isP = CFG.productos[c.id].tipo === 'prenda'; if (!isP) return { 'Único': c.qty }; if (S.mode === 'grande') return Object.fromEntries(Object.entries(c.tallas).filter(([, v]) => v > 0)); return { [c.talla]: c.qty }; };
+const tallasOf = (c) => { const isP = CFG.productos[c.id].tipo === 'prenda' && !CFG.productos[c.id].sinPrenda; if (!isP) return { 'Único': c.qty }; if (S.mode === 'grande') return Object.fromEntries(Object.entries(c.tallas).filter(([, v]) => v > 0)); return { [c.talla]: c.qty }; };
 const qtyOf = (t) => Object.values(t).reduce((a, b) => a + b, 0);
 
 /* ============ router ============ */
@@ -80,7 +90,7 @@ function route() {
   const [a, b, c] = parts;
   if (!a) { show('inicio', 'inicio'); return; }
   if (a === 'personalizar' || a === 'pedido-grande') { S.mode = a === 'personalizar' ? 'normal' : 'grande'; renderElegir(b); show('elegir', a === 'personalizar' ? 'personalizar' : 'grande'); return; }
-  if (a === 'disenar' && CFG.productos[c]) { S.mode = b === 'grande' ? 'grande' : 'normal'; show('config', S.mode === 'grande' ? 'grande' : 'personalizar'); startConfig(c); return; }
+  if (a === 'disenar' && CFG.productos[c]) { if (b !== 'grande' && CFG.soloGrande.includes(c)) { location.replace(`#/disenar/grande/${c}`); return; } S.mode = b === 'grande' ? 'grande' : 'normal'; show('config', S.mode === 'grande' ? 'grande' : 'personalizar'); startConfig(c); return; }
   if (a === 'carrito') { renderCart(); show('carrito'); return; }
   if (a === 'pago') { if (!S.cart.length) { location.hash = '#/carrito'; return; } renderPay(); show('pago'); return; }
   if (a === 'gracias') { if (!S.last) { location.hash = '#/'; return; } show('gracias'); return; }
@@ -125,7 +135,17 @@ function renderElegir(tipo) {
   tipos.hidden = true; prods.hidden = false; prods.innerHTML = '';
   $('#elegir-titulo').textContent = tipo === 'prenda' ? 'Elige tu prenda' : 'Elige tu souvenir';
   $('#crumbs').innerHTML = `<a href="${base}">← Volver</a>` + (g ? ' · Pedido grande' : '');
-  Object.entries(CFG.productos).filter(([, p]) => p.tipo === tipo).forEach(([id, p]) => prods.append(photoTile(id, p.nombre, `#/disenar/${S.mode === 'grande' ? 'grande' : 'normal'}/${id}`)));
+  Object.entries(CFG.productos).filter(([id, p]) => p.tipo === tipo && (g || !CFG.soloGrande.includes(id))).forEach(([id, p]) => {
+    const t = photoTile(id, p.nombre, `#/disenar/${g ? 'grande' : 'normal'}/${id}`);
+    if (g && (CFG.soloGrande.includes(id) || (id === 'polera' && estilosDe(p).some((e) => CFG.estilosSoloGrande.includes(e))))) { const n = $('.nm', t); n.innerHTML += `<small class="sub">${id === 'polera' ? 'Crop top y Boxy fit: ' : ''}llega en ~${CFG.diasSantaCruz} días</small>`; }
+    if (id === 'estampado') $('.nm', t).innerHTML += '<small class="sub">Tú traes la prenda</small>';
+    prods.append(t);
+  });
+  if (tipo === 'prenda' && !g) {
+    const a = document.createElement('a'); a.className = 'tile ask'; a.href = '#/pedido-grande/prenda';
+    a.innerHTML = `<div class="ph"><span class="plus">+</span></div><div class="nm">Polo, sudadera, crop top, boxy fit<small class="sub">Solo en pedido grande</small></div>`;
+    prods.append(a);
+  }
   if (tipo === 'prenda') {
     const a = document.createElement('a'); a.className = 'tile ask'; a.target = '_blank'; a.rel = 'noopener noreferrer';
     a.href = waUrl('Hola LÖVA, quiero consultar por otra prenda.');
@@ -135,7 +155,7 @@ function renderElegir(tipo) {
 }
 
 /* ============ configurador ============ */
-const ESTILO_INFO = { 'Básico': 'Corte clásico', 'Oversize': 'Holgada y larga', 'Crop top': 'Corta' };
+const ESTILO_INFO = { 'Básico': 'Corte clásico', 'Oversize': 'Holgada y larga', 'Crop top': 'Corta · llega de Santa Cruz', 'Boxy fit': 'Ancha y corta · llega de Santa Cruz' };
 function startConfig(id) {
   const p = CFG.productos[id];
   if (!S.viewer) {
@@ -143,9 +163,9 @@ function startConfig(id) {
     catch { $('#viewer').innerHTML = '<p style="padding:30px;font-weight:700">Tu navegador no pudo abrir la vista 3D. Escríbenos por WhatsApp y te ayudamos.</p>'; return; }
     S.viewer.onSelect = (sid) => { if (S.cfg) { S.cfg.selId = sid; if (curStep() === 'Diseño') renderPanel(); } };
   }
-  S.cfg = { id, p, estilo: p.estilos?.[0] ?? null, color: coloresDe(id)[0], designs: [], selId: null, side: 'front', talla: CFG.tallas[1] || CFG.tallas[0], qty: S.mode === 'grande' ? 10 : 1, tallas: Object.fromEntries(CFG.tallas.map((t) => [t, 0])), step: 0, added: false };
+  S.cfg = { id, p, estilo: estilosDe(p)[0] ?? null, color: p.sinPrenda ? { n: 'Prenda del cliente', h: '#ECE9E1', h2: '#ECE9E1', brillo: false } : coloresDe(id)[0], designs: [], selId: null, side: 'front', talla: CFG.tallas[1] || CFG.tallas[0], qty: S.mode === 'grande' ? 10 : 1, tallas: Object.fromEntries(CFG.tallas.map((t) => [t, 0])), step: 0, added: false };
   if (S.mode === 'grande') { S.cfg.tallas[CFG.tallas[1] || CFG.tallas[0]] = 10; }
-  S.steps = p.estilos ? ['Estilo', 'Color', 'Diseño', 'Cotizar'] : ['Color', 'Diseño', 'Cotizar'];
+  S.steps = p.sinPrenda ? ['Diseño', 'Cotizar'] : estilosDe(p).length > 1 ? ['Estilo', 'Color', 'Diseño', 'Cotizar'] : ['Color', 'Diseño', 'Cotizar'];
   const V = S.viewer;
   V.setProduct(id, S.cfg.estilo); setViewerColor(S.cfg.color); V.setDesigns([], null); V.showSide('front'); V.controls.autoRotate = true;
   $$('#side-seg button').forEach((b) => b.classList.toggle('on', b.dataset.side === 'front'));
@@ -166,7 +186,7 @@ function renderPanel() {
   const last = c.step === S.steps.length - 1;
   if (c.added) { renderAdded(); return; }
   if (st === 'Estilo') {
-    body.innerHTML = `<p class="lab">Elige el estilo</p><div class="opts">${c.p.estilos.map((e) => `<button type="button" class="opt" data-act="estilo" data-v="${esc(e)}" aria-pressed="${c.estilo === e}">${esc(e)}<small>${ESTILO_INFO[e] || ''}${CFG.recargoEstilo[e] ? ' · +Bs ' + CFG.recargoEstilo[e] : ''}</small></button>`).join('')}</div>
+    body.innerHTML = `<p class="lab">Elige el estilo</p><div class="opts">${estilosDe(c.p).map((e) => `<button type="button" class="opt" data-act="estilo" data-v="${esc(e)}" aria-pressed="${c.estilo === e}">${esc(e)}<small>${ESTILO_INFO[e] || ''}${CFG.recargoEstilo[e] ? ' · +Bs ' + CFG.recargoEstilo[e] : ''}</small></button>`).join('')}</div>
       <p class="note" style="margin-top:14px">La prenda de la derecha cambia para que veas cómo cae.</p>`;
   } else if (st === 'Color') {
     body.innerHTML = `<p class="lab">Color <span style="text-transform:none;letter-spacing:0">· ${esc(c.color.n)}</span></p><div class="swatches">${coloresDe(c.id).map((k) => `<button type="button" class="sw" data-act="color" data-v="${esc(k.n)}" aria-pressed="${c.color.n === k.n}" aria-label="${esc(k.n)}"><i style="background:${k.h2 ? `linear-gradient(90deg,${esc(k.h)} 50%,${esc(k.h2)} 50%)` : esc(k.h)}"></i>${esc(k.n)}${k.brillo ? ' ✦' : ''}</button>`).join('')}</div>
@@ -197,6 +217,7 @@ function renderDesignStep() {
   const sel = c.designs.find((d) => d.id === c.selId);
   const maxW = S.viewer.surf?.layout === 'wrap' ? 1 : 0.8;
   body.innerHTML = `
+    ${c.p.sinPrenda ? '<p class="note" style="margin:0 0 10px;font-weight:700">Mostramos una polera blanca solo de referencia: tú traes tu prenda y nosotros la estampamos. Dinos qué prenda es y dónde la quieres en las notas del pedido.</p>' : ''}
     <p class="lab">Poniendo diseños en: <b>${c.side === 'front' ? 'FRENTE' : 'ESPALDA'}</b></p>
     <p class="note" style="margin:-4px 0 10px">Cambia entre Frente y Espalda arriba del visor. Toca un diseño para ponerlo; arrástralo sobre la prenda para moverlo.</p>
     <div class="gallery">${LIB.map((d) => `<button type="button" class="gal${d.custom ? ' own' : ''}" data-act="lib" data-v="${esc(d.id)}" aria-label="Añadir ${esc(d.nombre)}"><img alt="" loading="lazy" src="${d.custom ? esc(d.url) : svgToUrl(d.svg, '#FFFFFF')}"><span>${esc(d.nombre)}</span></button>`).join('')}</div>
@@ -212,7 +233,7 @@ function renderDesignStep() {
   const up = $('#up'); up.addEventListener('change', onUpload);
 }
 function renderQuoteStep() {
-  const c = S.cfg, p = c.p, isP = p.tipo === 'prenda', g = S.mode === 'grande';
+  const c = S.cfg, p = c.p, isP = p.tipo === 'prenda' && !p.sinPrenda, g = S.mode === 'grande';
   let sizes = '';
   if (isP && !g) sizes = `<p class="lab">Talla</p><div class="chips">${CFG.tallas.map((t) => `<button type="button" class="opt" data-act="talla" data-v="${t}" aria-pressed="${c.talla === t}">${t}</button>`).join('')}</div>`;
   if (isP && g) sizes = `<p class="lab">Cantidad por talla</p><div class="sizes">${CFG.tallas.map((t) => `<div class="sz"><b>${t}</b><div class="qty"><button type="button" data-act="tdec" data-v="${t}" aria-label="Menos ${t}">−</button><input inputmode="numeric" value="${c.tallas[t]}" data-act="tin" data-v="${t}" aria-label="Cantidad ${t}"><button type="button" data-act="tinc" data-v="${t}" aria-label="Más ${t}">+</button></div></div>`).join('')}</div>`;
@@ -226,11 +247,13 @@ function renderQuote() {
   const tl = Object.entries(t).map(([k, v]) => `${k} × ${v}`).join(', ');
   $('#quote').innerHTML = `<dl>
     <div class="ln"><dt>Producto</dt><dd>${esc(c.p.nombre)}${c.estilo ? ' · ' + esc(c.estilo) : ''}</dd></div>
-    <div class="ln"><dt>Color</dt><dd>${esc(c.color.n)}</dd></div>
+    ${c.p.sinPrenda ? '' : `<div class="ln"><dt>Color</dt><dd>${esc(c.color.n)}</dd></div>`}
     <div class="ln"><dt>Diseños</dt><dd>${c.designs.length}</dd></div>
-    ${CFG.productos[c.id].tipo === 'prenda' ? `<div class="ln"><dt>Tallas</dt><dd>${esc(tl) || '—'}</dd></div>` : ''}
+    ${CFG.productos[c.id].tipo === 'prenda' && !c.p.sinPrenda ? `<div class="ln"><dt>Tallas</dt><dd>${esc(tl) || '—'}</dd></div>` : ''}
     <div class="ln"><dt>Precio por unidad</dt><dd>${bs(u)}</dd></div>
     <div class="ln"><dt>Cantidad</dt><dd>${q}</dd></div></dl>
+    ${esScz(c.id, c.estilo) ? `<p class="note">Esta prenda llega desde Santa Cruz: la entrega tarda aprox. ${CFG.diasSantaCruz} días más.</p>` : ''}
+    ${c.p.sinPrenda ? '<p class="note">Solo estampamos: tú nos entregas la prenda. Coordinamos la entrega por WhatsApp.</p>' : ''}
     ${pct ? `<span class="disc">¡${pct}% de descuento por cantidad!</span>` : ''}
     <div class="total"><span>Total</span><b>${bs(total)}</b></div>`;
   updateAddBtn();
