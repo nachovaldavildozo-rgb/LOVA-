@@ -67,6 +67,7 @@ MODELS.polo = { url: './models/polo.glb', scale: 4.4, cy: 1.28, decal: true, dim
 MODELS.sudadera = { url: './models/sudadera.glb', scale: 4.2, cy: 1.2, decal: true, dims: { w: 3.0, h: 3.0 },
   groups: { Object_5: 'col', Object_8: 'col' }, win: { x0: -0.17, x1: 0.17, y0: 1.0, y1: 1.46 } };
 MODELS.gorra = { url: './models/gorra.glb', scale: 7.2, cy: 0.16, decal: true, dims: { w: 4.0, h: 3.6 }, win: { x0: -0.12, x1: 0.12, y0: 0.10, y1: 0.27 } };
+MODELS.crop = { url: './models/crop.glb', scale: 5.6, cy: 1.16, decal: true, dims: { w: 3.2, h: 2.4 }, win: { x0: -0.2, x1: 0.2, y0: 1.0, y1: 1.3 } };
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
