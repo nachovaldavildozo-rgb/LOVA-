@@ -334,3 +334,5 @@ input:not([type=range]):not([type=checkbox]),textarea{border-radius:2px;border-w
 .hero .cta{flex-wrap:nowrap}
 @media(max-width:480px){.hero .cta{flex-wrap:wrap}}
 .hero-art svg{width:min(560px,100%);filter:drop-shadow(0 24px 28px rgba(14,31,77,.16))}
+
+.foot .credits{flex-basis:100%;margin:10px 0 0;font-size:12px;color:var(--mut,#6b7488)}.foot .credits a{color:inherit;text-decoration:underline}

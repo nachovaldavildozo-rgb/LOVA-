@@ -1,6 +1,7 @@
 // Visor 3D de LÖVA (three.js). Prendas hechas con dos telas infladas (frente y espalda), vasos/tazas/gorra con geometría propia.
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 const TAU = Math.PI * 2;
 const shade = (hex, f) => { // f>0 aclara, f<0 oscurece
@@ -53,6 +54,13 @@ const WRAP = {
   gorra: { circ: 8.2,  h: 2.05, win: { x: 0.15, y: 0.16, w: 0.20, h: 0.66 }, ratio: 0.25 }
 };
 
+// Modelos 3D reales (.glb). Si el archivo no carga, se usa la prenda generada por código.
+const MODELS = {
+  oversize: { url: './models/oversize.glb', scale: 4.3, cy: 1.3, front: '3_Node', back: '2_Node', dims: { w: 3.1, h: 3.0 },
+    winF: { x: 0.012, y: 0.046, w: 0.482, h: 0.555 }, winB: { x: 0.506, y: 0.038, w: 0.482, h: 0.581 } }
+};
+const _glb = {};
+const loadGlb = (url) => (_glb[url] ||= new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no)));
 export const STYLE_KEY = { 'Básico': 'basico', 'Oversize': 'oversize', 'Crop top': 'crop' };
 
 export class Viewer {
@@ -108,7 +116,11 @@ export class Viewer {
     this.id = id;
     const key = id === 'polera' ? (STYLE_KEY[styleName] || 'basico') : id;
     this.#clear();
-    if (GARMENTS[key]) this.#buildFlat(key);
+    const tok = this.token = (this.token || 0) + 1;
+    if (MODELS[key]) {
+      this.#buildFlat('basico'); // mientras carga el modelo se ve la prenda básica
+      loadGlb(MODELS[key].url).then((gltf) => { if (tok !== this.token) return; this.#clear(); this.#buildModel(key, gltf); this.#fit(); this.refresh(); }).catch(() => { if (tok !== this.token) return; this.#clear(); this.#buildFlat(key); this.#fit(); this.refresh(); });
+    } else if (GARMENTS[key]) this.#buildFlat(key);
     else if (WRAP[id]) this.#buildWrap(id);
     this.group.rotation.y = 0; this.targetRot = 0;
     this.controls.autoRotate = true;
@@ -120,7 +132,7 @@ export class Viewer {
   select(id) { this.selectedId = id; this.refresh(); }
   showSide(side) {
     this.controls.autoRotate = false;
-    this.camera.position.set(0, 0, this.dist || 9); this.controls.target.set(0, 0, 0); this.controls.update();
+    this.camera.position.set(0, this.id === 'gorra' ? (this.dist || 9) * 0.3 : 0, this.dist || 9); this.controls.target.set(0, this.id === 'gorra' ? 0.2 : 0, 0); this.controls.update();
     this.targetRot = side === 'back' ? Math.PI : 0;
   }
   refresh() {
@@ -159,8 +171,9 @@ export class Viewer {
   #buildFlat(key) {
     const def = this.def = GARMENTS[key]; this.key = key;
     const W = 1024, H = Math.round(1024 * def.h / def.w);
-    const nx = 128, ny = Math.round(128 * def.h / def.w), isKey = def.kind === 'key';
-    const B = def.bulge ?? 0.26, R = 0.5, cell = def.w / nx;
+    const nx = 160, ny = Math.round(160 * def.h / def.w), isKey = def.kind === 'key';
+    const B = (def.bulge ?? 0.26) * 1.9, R = 0.62, cell = def.w / nx;
+    const prof = (t) => 1 - Math.pow(1 - t, 2.4); // perfil casi cuadrado: se ve como un tubo/torso, no como una almohada plana
     this.inner = [];
     const idx = (i, j) => j * (nx + 1) + i;
     const makeGeo = (side, seed) => { // tela "inflada" + pliegues que nacen de las axilas
@@ -186,8 +199,8 @@ export class Viewer {
       const pts = def.path.pts, arm = pts && pts.length === 12 ? [pts[4], pts[7]].map(p => [(p[0] - 0.5) * def.w, (0.5 - p[1]) * def.h]) : [];
       const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
       for (let k = 0; k < pos.count; k++) {
-        const t = Math.min(dist[k] * cell / R, 1), x = pos.getX(k), y = pos.getY(k);
-        let z = B * Math.sin(t * Math.PI / 2) * (1 + 0.05 * Math.sin(x * 5 + y * 3));
+        const t = Math.min(Math.max(dist[k] - 1, 0) * cell / R, 1), x = pos.getX(k), y = pos.getY(k);
+        let z = B * prof(t) * (1 + 0.04 * Math.sin(x * 5 + y * 3));
         if (!isKey && dist[k] > 0) {
           let fold = 0;
           for (const [ax, ay] of arm) { // arrugas que salen en abanico desde la axila
@@ -198,13 +211,13 @@ export class Viewer {
           fold += 0.03 * Math.sin(x * 4.2 + seed) * sm(0.62, 1.0, 0.5 - y / def.h); // ondas del dobladillo
           z += fold * sm(0.04, 0.3, t) * (def.bulge ? 1.25 : 1);
         }
-        pos.setZ(k, z + (inside[k] ? 0.012 : 0));
+        pos.setZ(k, z);
       }
       geo.computeVertexNormals();
       return { geo, dist };
     };
     const front = makeGeo('front', 1.3), back = makeGeo('back', 4.1);
-    this.zAt = (side, nxn, nyn) => { const g = side === 'front' ? front : back; const i = Math.round(nxn * nx), j = Math.round(nyn * ny); return B * Math.sin(Math.min(g.dist[idx(i, j)] * cell / R, 1) * Math.PI / 2); };
+    this.zAt = (side, nxn, nyn) => { const g = side === 'front' ? front : back; const i = Math.round(nxn * nx), j = Math.round(nyn * ny); return B * prof(Math.min(Math.max(g.dist[idx(i, j)] - 1, 0) * cell / R, 1)); };
 
     const sides = {};
     const bump = isKey ? null : Viewer.knitBump();
@@ -215,7 +228,7 @@ export class Viewer {
       if (isKey) geo.translate(0, 0, 0.044);
       if (!isKey) { // tela: brillo suave de fibra + tejido de punto
         mat.side = THREE.FrontSide; mat.bumpMap = bump; mat.bumpScale = 0.9; mat.roughness = 0.92;
-        const pm = new THREE.MeshPhysicalMaterial({ map: tex, bumpMap: bump, bumpScale: 0.9, roughness: 0.92, sheen: 0.85, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xffffff), alphaTest: 0.5, alphaToCoverage: true, side: THREE.FrontSide });
+        const pm = new THREE.MeshPhysicalMaterial({ map: tex, bumpMap: bump, bumpScale: 0.9, roughness: 0.92, sheen: 0.3, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x888888), alphaTest: 0.5, alphaToCoverage: true, side: THREE.FrontSide });
         mat.dispose(); var m2 = pm;
       }
       const mesh = new THREE.Mesh(geo, isKey ? mat : m2);
@@ -254,10 +267,11 @@ export class Viewer {
   // cuello acanalado en 3D: un tubo que recorre el borde del escote (delante bajo, detrás alto)
   #collar(def, B) {
     const p0 = def.path.pts[0], p1 = def.path.pts[11], sweat = def.kind === 'sweat';
-    const pt = (s, depth, z) => { const nx_ = (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * 0.5 + s * s * p1[0], ny_ = (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * (p0[1] + 2 * depth) + s * s * p1[1]; return new THREE.Vector3((nx_ - 0.5) * def.w, (0.5 - ny_) * def.h, z); };
-    const loop = [], N = 28, zf = sweat ? 0.04 : 0.03;
-    for (let i = 0; i <= N; i++) { const s = i / N; loop.push(pt(s, def.neck, zf * Math.sin(Math.PI * s) + 0.02)); }
-    for (let i = N - 1; i >= 1; i--) { const s = i / N; loop.push(pt(s, def.neck * 0.34, -(zf * Math.sin(Math.PI * s) + 0.02))); }
+    const pt = (s, depth, zz) => { const nx_ = (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * 0.5 + s * s * p1[0], ny_ = (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * (p0[1] + 2 * depth) + s * s * p1[1]; return new THREE.Vector3((nx_ - 0.5) * def.w, (0.5 - ny_) * def.h, zz); };
+    const loop = [], N = 28;
+    const zs = (side, v) => { const q = v.clone(); const z = this.zAt(side, q.x / def.w + 0.5, 0.5 - q.y / def.h); return side === 'front' ? z + 0.02 : -(z + 0.02); };
+    for (let i = 0; i <= N; i++) { const v = pt(i / N, def.neck, 0); v.z = zs('front', v); loop.push(v); }
+    for (let i = N - 1; i >= 1; i--) { const v = pt(i / N, def.neck * 0.34, 0); v.z = zs('back', v); loop.push(v); }
     const curve = new THREE.CatmullRomCurve3(loop, true, 'catmullrom', 0.5);
     const rad = sweat ? 0.05 : 0.032;
     const geo = new THREE.TubeGeometry(curve, 120, rad, 10, true);
@@ -273,8 +287,28 @@ export class Viewer {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     if (Viewer.logoURL) { const im = new Image(); im.onload = () => { c.drawImage(im, 38, 30, 180, 90); tex.needsUpdate = true; }; im.src = Viewer.logoURL; }
     const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide });
-    const y = (0.5 - (p0[1] + depthB + 0.085)) * def.h, z = -(this.zAt('back', 0.5, p0[1] + depthB + 0.085) ) + 0.02;
+    const y = (0.5 - (p0[1] + depthB + 0.085)) * def.h, z = -this.zAt('back', 0.5, p0[1] + depthB + 0.085) + 0.03;
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), m); tag.position.set(0, y, z); this.group.add(tag);
+  }
+
+  #buildModel(key, gltf) {
+    const M = MODELS[key], W = 2048, H = 2048;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    let normalMap = null; gltf.scene.traverse((o) => { if (o.isMesh && !normalMap) normalMap = o.material.normalMap; });
+    const mat = new THREE.MeshPhysicalMaterial({ map: tex, normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.92, metalness: 0, sheen: 0.4, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x777777), side: THREE.DoubleSide });
+    const root = gltf.scene.clone(true);
+    root.scale.setScalar(M.scale); root.position.set(0, -M.cy * M.scale, 0);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = mat;
+      let n = o, side = null; while (n) { if (n.name === M.front) side = 'front'; if (n.name === M.back) side = 'back'; n = n.parent; }
+      if (side) { o.userData.side = side; this.hit.push(o); }
+    });
+    this.group.add(root);
+    this.def = { kind: 'model', ...M.dims }; this.key = key;
+    const px = (w) => ({ x: w.x * W, y: w.y * H, w: w.w * W, h: w.h * H });
+    this.surf = { layout: 'atlas', cv, tex, W, H, sides: { front: { win: px(M.winF) }, back: { win: px(M.winB) } } };
   }
 
   #buildWrap(id) {
@@ -299,25 +333,36 @@ export class Viewer {
       const handle = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.09, 16, 36, Math.PI), this.#tintMat());
       handle.rotation.z = -Math.PI / 2; handle.position.set(0.85, 0.02, 0); handle.scale.set(1.15, 1.1, 1);
       this.group.add(inner, floor, rim, handle);
-    } else { // gorra
-      body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 64, 32, 0, TAU, 0, Math.PI / 2), mat);
+    } else { // gorra: copa con faldón, visera curva, botón y ojales
+      body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 72, 40, 0, TAU, 0, Math.PI * 0.56), mat);
       body.scale.y = 0.85;
-      const vis = new THREE.Shape(); vis.absellipse(0, 0, 1.15, 1.05, 0, Math.PI, false); vis.closePath();
-      const visor = new THREE.Mesh(new THREE.ExtrudeGeometry(vis, { depth: 0.06, bevelEnabled: false }), this.#tintMat());
-      visor.rotation.x = Math.PI / 2 + 0.22; visor.position.set(0, 0.02, 1.0); visor.scale.set(1.0, 1.0, 1.0);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), this.#tintMat()); knob.position.y = 1.3 * 0.85 + 0.02;
-      this.group.add(visor, knob);
+      const vg = new THREE.CircleGeometry(1, 40, 0, Math.PI), vp = vg.attributes.position;
+      for (let k = 0; k < vp.count; k++) { // media luna que se curva hacia abajo en los lados
+        const x = vp.getX(k), y = vp.getY(k);
+        vp.setXYZ(k, x * 1.18, -0.02 - 0.22 * x * x - 0.10 * y * y, y * 1.12 + 0.0);
+      }
+      vg.computeVertexNormals();
+      const visor = new THREE.Mesh(vg, this.#tintMat({ roughness: 0.8 })); visor.position.set(0, -0.06, 1.12); visor.rotation.x = 0.16; visor.scale.set(0.92, 1, 0.92); visor.scale.z = 1;
+      visor.geometry.rotateX(0); // ya está en el plano XZ (y=profundidad)
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 8, 48, Math.PI), this.#tintMat()); edge.visible = false;
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), this.#tintMat()); knob.position.y = 1.3 * 0.85 + 0.01;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(1.29, 0.04, 8, 72), this.#tintMat({ roughness: 0.9 })); band.rotation.x = Math.PI / 2; band.position.y = -1.3 * 0.85 * Math.cos(Math.PI * 0.56) * -1 * -1 + 0;
+      band.position.y = 1.3 * 0.85 * Math.cos(Math.PI * 0.56);
+      band.scale.set(1 - 0.0, 1, 1);
+      this.group.add(visor, knob, band);
+      for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU + Math.PI / 6, ey = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 6, 14), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.4 })); const th = 0.45, r = 1.3 * Math.sin(th);
+        if (i % 3 === 0) continue; ey.position.set(r * Math.cos(a), 1.3 * 0.85 * Math.cos(th), r * Math.sin(a)); ey.lookAt(ey.position.clone().multiplyScalar(2)); this.group.add(ey); }
       this.group.position.y = -0.3;
     }
     body.userData.wrap = true; this.group.add(body); this.hit.push(body);
   }
 
   #fit() {
-    const dims = this.def && this.surf?.layout === 'flat' ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
+    const dims = this.def && (this.surf?.layout === 'flat' || this.surf?.layout === 'atlas') ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
     const fov = this.camera.fov * Math.PI / 180, asp = this.camera.aspect || 1;
     const d = Math.max(dims.h / (2 * Math.tan(fov / 2)), dims.w / (2 * Math.tan(fov / 2) * asp)) * 1.12 + 0.6;
     this.dist = d;
-    this.camera.position.set(0, 0.0, d); this.controls.target.set(0, this.id === 'gorra' ? 0.2 : 0, 0); this.controls.update();
+    this.camera.position.set(0, this.id === 'gorra' ? d * 0.3 : 0.0, d); this.controls.target.set(0, this.id === 'gorra' ? 0.2 : 0, 0); this.controls.update();
     this.group.position.y = this.id === 'gorra' ? -0.45 : 0;
   }
 
@@ -346,6 +391,15 @@ export class Viewer {
         ctx.restore();
         s.tex.needsUpdate = true;
       }
+    } else if (S.layout === 'atlas') {
+      const { cv, W, H } = S, ctx = cv.getContext('2d');
+      ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H);
+      this.#grain(ctx, W, H);
+      for (const side of ['front', 'back']) {
+        const win = S.sides[side].win;
+        ctx.save(); ctx.beginPath(); ctx.rect(win.x, win.y, win.w, win.h); ctx.clip(); this.#drawDesigns(ctx, side, win); ctx.restore();
+      }
+      S.tex.needsUpdate = true;
     } else {
       const { cv, W, H } = S, ctx = cv.getContext('2d');
       ctx.fillStyle = this.color; ctx.fillRect(0, 0, W, H);
@@ -476,6 +530,7 @@ export class Viewer {
   #where(hit) { // → { side, lx, ly } con coordenadas normalizadas dentro de la ventana de impresión
     const S = this.surf; if (!hit || !hit.uv) return null;
     if (S.layout === 'flat') return { side: hit.object.userData.side, lx: hit.uv.x, ly: 1 - hit.uv.y };
+    if (S.layout === 'atlas') { const side = hit.object.userData.side, w = S.sides[side]?.win; if (!w) return null; return { side, lx: (hit.uv.x * S.W - w.x) / w.w, ly: (hit.uv.y * S.H - w.y) / w.h }; }
     const px = hit.uv.x * S.W, py = (1 - hit.uv.y) * S.H;
     for (const side of ['front', 'back']) {
       const w = S.sides[side].win;
