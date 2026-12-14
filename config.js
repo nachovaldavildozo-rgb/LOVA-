@@ -71,14 +71,14 @@ window.LOVA = {
   // Temporada actual (sale en la portada)
   temporada: {
     nombre: 'Temporada 01',
-    mascota: 'Lova, la llama',
+    tema: 'Verano',
     frase: 'Hecha en Sucre, diseñada por ti.'
   },
 
   // Noticias y novedades de la portada (luego se editan desde el panel de administrador)
   noticias: [
     { tag: 'Nuevo',     titulo: 'Personaliza tu prenda en 3D', texto: 'Elige estilo, color y diseño, y míralo girar antes de pedir.' },
-    { tag: 'Temporada', titulo: 'Llega la Temporada 01',       texto: 'Conoce a Lova, nuestra mascota, y los primeros diseños de la colección.' },
+    { tag: 'Temporada', titulo: 'Llega la Temporada 01',       texto: 'Conoce a Lova, nuestro tema, y los primeros diseños de la colección.' },
     { tag: 'Pedidos',   titulo: 'Pedidos grandes con descuento', texto: 'Cursos, equipos y empresas: más prendas, mejor precio.' }
   ]
 };
