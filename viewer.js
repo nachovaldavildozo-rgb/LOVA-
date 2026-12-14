@@ -66,6 +66,7 @@ MODELS.polo = { url: './models/polo.glb', scale: 4.4, cy: 1.28, decal: true, dim
   groups: { Object_13: 'btn', Object_15: 'btn', Object_17: 'btn', Object_9: 'col' }, win: { x0: -0.2, x1: 0.2, y0: 1.06, y1: 1.5 } };
 MODELS.sudadera = { url: './models/sudadera.glb', scale: 4.2, cy: 1.2, decal: true, dims: { w: 3.0, h: 3.0 },
   groups: { Object_5: 'col', Object_8: 'col' }, win: { x0: -0.17, x1: 0.17, y0: 1.0, y1: 1.46 } };
+MODELS.gorra = { url: './models/gorra.glb', scale: 7.2, cy: 0.16, decal: true, dims: { w: 4.0, h: 3.6 }, win: { x0: -0.12, x1: 0.12, y0: 0.10, y1: 0.27 } };
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
@@ -424,12 +425,12 @@ export class Viewer {
   }
 
   #fit() {
-    const dims = this.def && (this.surf?.layout === 'flat' || this.surf?.layout === 'atlas' || this.surf?.layout === 'decal') ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: this.id === 'gorra' ? 2.6 : 3.0 };
+    const dims = this.def && (this.surf?.layout === 'flat' || this.surf?.layout === 'atlas' || this.surf?.layout === 'decal') ? { w: this.def.w, h: this.def.h + (this.def.kind === 'hood' ? 0.35 : 0) } : { w: 2.8, h: (this.id === 'gorra' && !MODELS.gorra) ? 2.6 : 3.0 };
     const fov = this.camera.fov * Math.PI / 180, asp = this.camera.aspect || 1;
     const d = Math.max(dims.h / (2 * Math.tan(fov / 2)), dims.w / (2 * Math.tan(fov / 2) * asp)) * 1.12 + 0.6;
     this.dist = d;
-    this.camera.position.set(0, this.id === 'gorra' ? d * 0.3 : 0.0, d); this.controls.target.set(0, this.id === 'gorra' ? 0.2 : 0, 0); this.controls.update();
-    this.group.position.y = this.id === 'gorra' ? -0.45 : 0;
+    this.camera.position.set(0, (this.id === 'gorra' && !MODELS.gorra) ? d * 0.3 : 0.0, d); this.controls.target.set(0, (this.id === 'gorra' && !MODELS.gorra) ? 0.2 : 0, 0); this.controls.update();
+    this.group.position.y = (this.id === 'gorra' && !MODELS.gorra) ? -0.45 : 0;
   }
 
   // ---------- pintura de texturas ----------
