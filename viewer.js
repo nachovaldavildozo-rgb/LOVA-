@@ -58,6 +58,8 @@ const MODELS = {
   oversize: { url: './models/oversize.glb', scale: 4.3, cy: 1.3, front: '3_Node', back: '2_Node', dims: { w: 3.1, h: 3.0 },
     winF: { x: 0.012, y: 0.046, w: 0.482, h: 0.555 }, winB: { x: 0.506, y: 0.038, w: 0.482, h: 0.581 } }
 };
+MODELS.basico = { url: './models/basica.glb', scale: 4.4, cy: 1.30, byUV: true, rot180: true, dims: { w: 3.0, h: 2.9 },
+  winF: { x: 0.013, y: 0.295, w: 0.471, h: 0.603 }, winB: { x: 0.549, y: 0.309, w: 0.438, h: 0.626 } };
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
@@ -303,12 +305,12 @@ export class Viewer {
       if (!o.isMesh) return;
       o.material = mat;
       let n = o, side = null; while (n) { if (n.name === M.front) side = 'front'; if (n.name === M.back) side = 'back'; n = n.parent; }
-      if (side) { o.userData.side = side; this.hit.push(o); }
+      if (M.byUV) this.hit.push(o); else if (side) { o.userData.side = side; this.hit.push(o); }
     });
     this.group.add(root);
     this.def = { kind: 'model', ...M.dims }; this.key = key;
     const px = (w) => ({ x: w.x * W, y: w.y * H, w: w.w * W, h: w.h * H });
-    this.surf = { layout: 'atlas', cv, tex, W, H, sides: { front: { win: px(M.winF) }, back: { win: px(M.winB) } } };
+    this.surf = { layout: 'atlas', rot180: !!M.rot180, cv, tex, W, H, sides: { front: { win: px(M.winF) }, back: { win: px(M.winB) } } };
   }
 
   #buildWrap(id) {
@@ -397,7 +399,9 @@ export class Viewer {
       this.#grain(ctx, W, H);
       for (const side of ['front', 'back']) {
         const win = S.sides[side].win;
-        ctx.save(); ctx.beginPath(); ctx.rect(win.x, win.y, win.w, win.h); ctx.clip(); this.#drawDesigns(ctx, side, win); ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.rect(win.x, win.y, win.w, win.h); ctx.clip();
+        if (S.rot180) { ctx.translate(win.x + win.w / 2, win.y + win.h / 2); ctx.scale(1, -1); ctx.translate(-(win.x + win.w / 2), -(win.y + win.h / 2)); }
+        this.#drawDesigns(ctx, side, win); ctx.restore();
       }
       S.tex.needsUpdate = true;
     } else {
@@ -530,7 +534,14 @@ export class Viewer {
   #where(hit) { // → { side, lx, ly } con coordenadas normalizadas dentro de la ventana de impresión
     const S = this.surf; if (!hit || !hit.uv) return null;
     if (S.layout === 'flat') return { side: hit.object.userData.side, lx: hit.uv.x, ly: 1 - hit.uv.y };
-    if (S.layout === 'atlas') { const side = hit.object.userData.side, w = S.sides[side]?.win; if (!w) return null; return { side, lx: (hit.uv.x * S.W - w.x) / w.w, ly: (hit.uv.y * S.H - w.y) / w.h }; }
+    if (S.layout === 'atlas') {
+      let side = hit.object.userData.side;
+      const px = hit.uv.x * S.W, py = hit.uv.y * S.H;
+      if (!side) for (const k of ['front', 'back']) { const w = S.sides[k].win; if (px >= w.x - 8 && px <= w.x + w.w + 8 && py >= w.y - 8 && py <= w.y + w.h + 8) side = k; }
+      const w = S.sides[side]?.win; if (!w) return null;
+      let lx = (px - w.x) / w.w, ly = (py - w.y) / w.h; if (S.rot180) ly = 1 - ly;
+      return { side, lx, ly };
+    }
     const px = hit.uv.x * S.W, py = (1 - hit.uv.y) * S.H;
     for (const side of ['front', 'back']) {
       const w = S.sides[side].win;
