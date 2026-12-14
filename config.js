@@ -78,14 +78,14 @@ window.LOVA = {
   //  base = precio de la prenda con 1 diseño al frente
   //  extra = cada diseño adicional (espalda, otro lugar, etc.)
   productos: {
-    polera:    { nombre: 'Polera',            tipo: 'prenda',   base: 120, extra: 15, estilos: ['Básico', 'Oversize', 'Crop top'] },
+    polera:    { nombre: 'Polera',            tipo: 'prenda',   base: 130, extra: 15, estilos: ['Básico', 'Oversize', 'Crop top'] },
     polo:      { nombre: 'Polera con cuello', tipo: 'prenda',   base: 150, extra: 15 },
-    sudadera:  { nombre: 'Sudadera',          tipo: 'prenda',   base: 220, extra: 20 },
-    canguro:   { nombre: 'Canguro',           tipo: 'prenda',   base: 250, extra: 20 },
-    llavero:   { nombre: 'Llavero',           tipo: 'souvenir', base: 25,  extra: 5 },
-    vaso:      { nombre: 'Vaso',              tipo: 'souvenir', base: 60,  extra: 10 },
-    taza:      { nombre: 'Taza',              tipo: 'souvenir', base: 50,  extra: 10 },
-    gorra:     { nombre: 'Gorra',             tipo: 'souvenir', base: 80,  extra: 10 }
+    sudadera:  { nombre: 'Sudadera',          tipo: 'prenda',   base: 230, extra: 20 },
+    canguro:   { nombre: 'Canguro',           tipo: 'prenda',   base: 230, extra: 20 },
+    llavero:   { nombre: 'Llavero',           tipo: 'souvenir', base: 30,  extra: 5 },
+    vaso:      { nombre: 'Vaso',              tipo: 'souvenir', base: 30,  extra: 10 },
+    taza:      { nombre: 'Taza',              tipo: 'souvenir', base: 25,  extra: 10 },
+    gorra:     { nombre: 'Gorra',             tipo: 'souvenir', base: 70,  extra: 10 }
   },
   // Recargo por estilo (Bs.)
   recargoEstilo: { 'Básico': 0, 'Oversize': 10, 'Crop top': 0 },
