@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Löva · Ropa personalizada, hecha en Sucre</title>
+  <meta name="description" content="Löva: ropa y souvenirs personalizados, hechos en Sucre. Diseña tu prenda en 3D y pídela.">
+  <meta name="theme-color" content="#3E5C8A">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#/" aria-label="LÖVA, inicio" id="brand"></a>
+  <nav class="tabs" id="tabs" aria-label="Principal">
+    <a href="#/" data-tab="inicio">Novedades</a>
+    <a href="#/personalizar" data-tab="personalizar">Personalizar</a>
+    <a href="#/pedido-grande" data-tab="grande">Pedido grande</a>
+    <a href="#/contacto" data-tab="contacto">Contactar</a>
+  </nav>
+  <a class="cartbtn" href="#/carrito" id="cartbtn" aria-label="Carrito" hidden>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 12H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+    <span class="count" id="cartcount">0</span>
+  </a>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <!-- ===== INICIO ===== -->
+  <section class="view" data-view="inicio">
+    <div class="hero">
+      <div class="hero-text">
+        <p class="eyebrow" id="temp-nombre">Temporada 01</p>
+        <h1>Tu idea.<br>Tu prenda.<span class="hl">Hecha en Sucre.</span></h1>
+        <p class="lead">Elige, diseña y mira tu prenda girar en 3D antes de pedirla. Poleras, canguros, sudaderas y souvenirs hechos a tu medida.</p>
+        <div class="cta">
+          <a class="btn primary big" href="#/personalizar">Personalizar mi prenda</a>
+          <a class="btn ghost big" href="#/pedido-grande">Hacer pedido grande</a>
+        </div>
+      </div>
+      <div class="hero-art" id="hero-art" aria-hidden="true"></div>
+    </div>
+
+    <div class="wrap">
+      <div class="sec-head"><h2>Novedades</h2><p>Lo último en Löva</p></div>
+      <div class="news" id="news"></div>
+
+      <div class="season" id="season"></div>
+
+      <div class="sec-head"><h2>Así de fácil</h2><p>Cuatro pasos y listo</p></div>
+      <ol class="steps4">
+        <li><b>1</b><h3>Elige</h3><p>Prenda o souvenir.</p></li>
+        <li><b>2</b><h3>Diseña</h3><p>Estilo, color y tus diseños en 3D.</p></li>
+        <li><b>3</b><h3>Cotiza</h3><p>Mira el precio al instante.</p></li>
+        <li><b>4</b><h3>Paga y listo</h3><p>Transfiere, envía el comprobante y te avisamos.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ===== PERSONALIZAR: elegir tipo / producto ===== -->
+  <section class="view" data-view="elegir" hidden>
+    <div class="wrap">
+      <p class="crumbs" id="crumbs"></p>
+      <h1 class="title" id="elegir-titulo">¿Qué quieres personalizar?</h1>
+      <div class="pick two" id="pick-tipo"></div>
+      <div class="pick grid" id="pick-prod" hidden></div>
+    </div>
+  </section>
+
+  <!-- ===== CONFIGURADOR 3D ===== -->
+  <section class="view" data-view="config" hidden>
+    <div class="cfg">
+      <div class="stage">
+        <div class="viewer" id="viewer"></div>
+        <div class="stage-ui">
+          <div class="seg" id="side-seg" role="group" aria-label="Lado">
+            <button type="button" data-side="front" class="on">Frente</button>
+            <button type="button" data-side="back">Espalda</button>
+          </div>
+          <p class="hint">Arrastra para girar · pellizca o usa la rueda para acercar</p>
+        </div>
+      </div>
+      <aside class="panel" id="panel">
+        <div class="panel-top">
+          <button type="button" class="link" id="cfg-back">← Cambiar producto</button>
+          <h2 id="cfg-titulo">Polera</h2>
+          <ol class="dots" id="dots" aria-label="Pasos"></ol>
+        </div>
+        <div class="panel-body" id="panel-body"></div>
+        <div class="panel-foot" id="panel-foot"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===== CARRITO ===== -->
+  <section class="view" data-view="carrito" hidden>
+    <div class="wrap narrow">
+      <h1 class="title">Tu carrito</h1>
+      <div id="cart-list"></div>
+      <div class="cart-sum" id="cart-sum"></div>
+    </div>
+  </section>
+
+  <!-- ===== PAGO ===== -->
+  <section class="view" data-view="pago" hidden>
+    <div class="wrap narrow">
+      <h1 class="title">Casi listo</h1>
+      <form id="pay-form" novalidate autocomplete="on">
+        <fieldset class="card">
+          <legend>1 · Tus datos</legend>
+          <label>Nombre completo<input name="nombre" required maxlength="80" autocomplete="name"></label>
+          <label>Celular (WhatsApp)<input name="telefono" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="7XXXXXXX"></label>
+          <label>Notas del pedido <small>(opcional)</small><textarea name="notas" maxlength="400" rows="2" placeholder="Fecha que lo necesitas, detalles, etc."></textarea></label>
+          <input class="hp" name="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+        </fieldset>
+        <fieldset class="card">
+          <legend>2 · Realiza el pago</legend>
+          <p class="pay-total">Total a pagar: <b id="pay-total">Bs 0</b></p>
+          <div class="pay-grid">
+            <div class="qrbox"><img id="pay-qr" alt="Código QR para pagar" width="220" height="220"><p>Escanea desde tu app del banco</p></div>
+            <dl class="bank" id="pay-bank"></dl>
+          </div>
+          <p class="note">Después de pagar, sube aquí la captura o foto de tu comprobante.</p>
+          <label class="file">Comprobante de pago
+            <input type="file" name="comprobante" accept="image/*,application/pdf" required>
+          </label>
+          <p class="err" id="pay-err" role="alert" hidden></p>
+        </fieldset>
+        <p class="privacy">🔒 Tus imágenes y comprobante se guardan en un espacio privado: solo LÖVA puede verlos y únicamente se usan para tu pedido.</p>
+        <button class="btn primary big full" type="submit" id="pay-btn">Enviar pedido y comprobante</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ===== GRACIAS ===== -->
+  <section class="view" data-view="gracias" hidden>
+    <div class="wrap narrow center">
+      <div class="done-mascot" id="done-mascot"></div>
+      <h1 class="title">¡Pedido recibido!</h1>
+      <p class="lead" id="done-text"></p>
+      <div class="codebox" id="done-code"></div>
+      <div class="cta center">
+        <a class="btn primary big" id="done-wa" target="_blank" rel="noopener noreferrer">Enviar comprobante por WhatsApp</a>
+        <a class="btn ghost big" href="#/">Volver al inicio</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== CONTACTO ===== -->
+  <section class="view" data-view="contacto" hidden>
+    <div class="wrap narrow center">
+      <h1 class="title">Hablemos</h1>
+      <p class="lead">¿Una idea especial, otra prenda o un pedido para tu curso, equipo o empresa? Escríbenos.</p>
+      <div class="cta center">
+        <a class="btn primary big" data-wa="Hola LÖVA, quisiera hacer una consulta." target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+        <a class="btn ghost big" href="https://www.instagram.com/lova_oficial.bo" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a class="btn ghost big" href="https://www.tiktok.com/@lova_oficial.bo" target="_blank" rel="noopener noreferrer">TikTok</a>
+      </div>
+      <p class="note">Sucre, Bolivia · @lova_oficial.bo</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span id="foot-logo"></span>
+    <p>Hecho en Sucre · <a href="#/contacto">Contacto</a></p>
+  </div>
+</footer>
+
+<a class="wa-float" id="wa-float" target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp">
+  <svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M16 3C9 3 3.3 8.6 3.3 15.5c0 2.4.7 4.7 1.9 6.6L3 29l7.1-2.1a12.8 12.8 0 0 0 5.9 1.4c7 0 12.7-5.6 12.7-12.5S23 3 16 3zm0 23c-1.9 0-3.7-.5-5.300-1.400l-.4-.2-4.200 1.200 1.300-4-.3-.4A10.300 10.300 0 0 1 5.600 15.500C5.600 9.800 10.300 5.200 16 5.200s10.400 4.600 10.400 10.300S21.700 26 16 26zm5.700-7.700c-.3-.2-1.800-.9-2.100-1s-.5-.2-.7.200-.8 1-1 1.200-.4.200-.7.100a8.400 8.400 0 0 1-4.200-3.600c-.3-.6.300-.5.900-1.700.1-.2.100-.4 0-.5l-1-2.300c-.3-.6-.5-.5-.7-.5h-.6a1.200 1.200 0 0 0-.9.400 3.800 3.800 0 0 0-1.200 2.800 6.600 6.600 0 0 0 1.400 3.500c.2.200 2.400 3.700 5.800 5.100 2.100.9 3 .9 4 .8.600-.1 1.800-.7 2-1.400s.2-1.300.2-1.400-.3-.2-.5-.3z"/></svg>
+</a>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
