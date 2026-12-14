@@ -102,10 +102,7 @@ async function renderHome() {
 function photoTile(id, name, href, extra = '') {
   const a = document.createElement('a'); a.className = 'tile ' + extra; a.href = href;
   a.innerHTML = `<div class="ph"></div><div class="nm">${esc(name)}</div>`;
-  const ph = $('.ph', a), art = () => { ph.innerHTML = productSVG(id); };
-  const img = new Image(); img.alt = name; img.decoding = 'async';
-  img.addEventListener('error', art); img.addEventListener('load', () => { if (!img.naturalWidth) art(); });
-  img.src = `img/productos/${id}.jpg`; ph.appendChild(img);
+  $('.ph', a).innerHTML = productSVG(id);
   return a;
 }
 function renderElegir(tipo) {
