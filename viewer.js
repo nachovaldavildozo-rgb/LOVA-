@@ -60,8 +60,10 @@ const MODELS = {
 };
 MODELS.basico = { url: './models/basica.glb', scale: 4.4, cy: 1.30, byUV: true, rot180: true, dims: { w: 3.0, h: 2.9 },
   winF: { x: 0.013, y: 0.295, w: 0.471, h: 0.603 }, winB: { x: 0.549, y: 0.309, w: 0.438, h: 0.626 } };
-MODELS.canguro = { url: './models/canguro.glb', scale: 3.7, cy: 1.29, decal: true, dims: { w: 4.1, h: 3.0 },
+MODELS.canguro = { url: './models/canguro.glb', scale: 3.7, cy: 1.29, decal: true, pocketFix: true, groups: { Hoodie_Part1: 'a', Hoodie_Part2: 'b' }, dims: { w: 4.1, h: 3.0 },
   win: { x0: -0.24, x1: 0.24, y0: 0.95, y1: 1.50 } };
+MODELS.polo = { url: './models/polo.glb', scale: 4.4, cy: 1.28, decal: true, dims: { w: 3.0, h: 3.0 },
+  groups: { Object_13: 'btn', Object_15: 'btn', Object_17: 'btn', Object_9: 'col' }, win: { x0: -0.2, x1: 0.2, y0: 1.06, y1: 1.5 } };
 const _glb = {};
 // el cargador se pide solo cuando hace falta: si faltara el archivo, la página sigue funcionando con la prenda de código
 const loadGlb = (url) => (_glb[url] ||= import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no))));
@@ -142,7 +144,7 @@ export class Viewer {
   refresh() {
     if (!this.surf) return;
     this.#paint();
-    if (this.partMats) { this.partMats.Hoodie_Part1.color.set(this.color); this.partMats.Hoodie_Part2.color.set(this.color2); }
+    if (this.partMats) { const P = this.partMats; P.a.color.set(this.color); P.b.color.set(this.color2); P.col.color.set(shade(this.color, -0.06)); P.btn.color.set(shade(this.color, -0.2)); }
     this.tints.forEach(m => { m.color.set(this.color); if (this.isWrap) { m.roughness = this.brillo ? 0.2 : 0.7; m.metalness = this.brillo ? 0.12 : 0; } });
     if (this.wrapMat) { this.wrapMat.roughness = this.brillo ? 0.2 : 0.62; this.wrapMat.metalness = this.brillo ? 0.1 : 0; this.wrapMat.needsUpdate = true; }
   }
@@ -301,7 +303,7 @@ export class Viewer {
     const W = 1024, H = Math.round(1024 * wh / ww);
     const bump = Viewer.knitBump().clone(); bump.repeat.set(1, 1); bump.needsUpdate = true;
     const mk = () => { const m = new THREE.MeshPhysicalMaterial({ color: this.color, bumpMap: bump, bumpScale: 0.5, roughness: 0.95, sheen: 0.4, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x777777), side: THREE.DoubleSide }); return m; };
-    this.partMats = { Hoodie_Part1: mk(), Hoodie_Part2: mk() };
+    this.partMats = { a: mk(), b: mk(), btn: mk(), col: mk() };
     const root = gltf.scene.clone(true);
     root.scale.setScalar(M.scale); root.position.set(0, -M.cy * M.scale, 0);
     const sides = {};
@@ -313,9 +315,9 @@ export class Viewer {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       if (!o.isMesh) return;
-      o.material = this.partMats[o.name] || this.partMats.Hoodie_Part1; this.hit.push(o);
+      o.material = this.partMats[(M.groups && M.groups[o.name]) || 'a']; this.hit.push(o);
       const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, idx = g.index;
-      if (o.name === 'Hoodie_Part2' && idx) { // el bolsillo viene con las mangas: lo pasamos al color del cuerpo
+      if (M.pocketFix && o.name === 'Hoodie_Part2' && idx) { // el bolsillo viene con las mangas: lo pasamos al color del cuerpo
         const rest = [], pocket = [];
         for (let t = 0; t < idx.count / 3; t++) {
           const a = idx.getX(t * 3), b = idx.getX(t * 3 + 1), c = idx.getX(t * 3 + 2);
@@ -324,7 +326,7 @@ export class Viewer {
         }
         g.setIndex(rest);
         const pg = new THREE.BufferGeometry(); pg.setAttribute('position', P); pg.setAttribute('normal', N); if (g.attributes.uv) pg.setAttribute('uv', g.attributes.uv); pg.setIndex(pocket);
-        const pm = new THREE.Mesh(pg, this.partMats.Hoodie_Part1); o.parent.add(pm); this.hit.push(pm);
+        const pm = new THREE.Mesh(pg, this.partMats.a); o.parent.add(pm); this.hit.push(pm);
       }
       const T = idx ? idx.count / 3 : P.count / 3;
       for (let t = 0; t < T; t++) {
